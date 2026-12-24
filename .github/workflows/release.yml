@@ -1,0 +1,139 @@
+name: Release Windows Portable EXE
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing GitHub Release tag (e.g. v1.0.0) to attach the portable .exe to (leave empty for workflow artifact only)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-portable:
+    name: Build & Publish Windows x64 Portable EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve release tag and version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = ""
+          if ("${{ github.event_name }}" -eq "release") {
+            $tag = "${{ github.event.release.tag_name }}"
+          } elseif ("${{ inputs.tag }}" -ne "") {
+            $tag = "${{ inputs.tag }}".Trim()
+          }
+
+          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $cleanVer = $tag -replace '^v', ''
+          if ($cleanVer -match '^\d+\.\d+\.\d+([\-+][0-9A-Za-z\.-]+)?$') {
+            $version = $cleanVer
+          } else {
+            $version = $pkgVersion
+          }
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release tag='$tag', app version='$version'"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run quality gates (typecheck, lint, unit tests)
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: Sync package.json version with release tag
+        shell: pwsh
+        run: |
+          npm version "${{ steps.meta.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Build Windows x64 Portable EXE
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run electron:pack:win
+
+      - name: Smoke-test Portable EXE (launches embedded server & checks routes)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path release -Filter "*-win-x64-portable.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Portable .exe not found" }
+
+          $tmpDir = Join-Path $env:RUNNER_TEMP "portable-smoke-test"
+          New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
+          $copiedExe = Join-Path $tmpDir $exe.Name
+          Copy-Item $exe.FullName $copiedExe
+
+          $reportPath = Join-Path $tmpDir "smoke-report.json"
+          $env:ELECTRON_SMOKE_TEST = "1"
+          $env:ELECTRON_SMOKE_REPORT = $reportPath
+          $env:DISCORD_MOCK_MODE = "true"
+
+          $proc = Start-Process -FilePath $copiedExe -WorkingDirectory $tmpDir -Wait -PassThru
+          if (Test-Path $reportPath) {
+            Get-Content $reportPath -Raw | Write-Host
+          }
+          if ($proc.ExitCode -ne 0) {
+            throw "Portable EXE smoke test failed with exit code $($proc.ExitCode)"
+          }
+          if (-not (Test-Path (Join-Path $tmpDir "data")) -or -not (Test-Path (Join-Path $tmpDir "logs"))) {
+            throw "Portable EXE did not create portable data/ and logs/ directories"
+          }
+          Remove-Item $tmpDir -Recurse -Force
+
+      - name: Verify Portable EXE artifact & generate SHA256SUMS
+        id: artifact
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path release -Filter "*-win-x64-portable.exe" | Select-Object -First 1
+          if (-not $exe) {
+            throw "Portable .exe artifact was not generated in release/."
+          }
+
+          $hash = (Get-FileHash -Path $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          $checksumPath = Join-Path $exe.DirectoryName "SHA256SUMS.txt"
+          "$hash  $($exe.Name)" | Out-File -FilePath $checksumPath -Encoding ascii
+
+          "exe_path=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "exe_name=$($exe.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "checksum_path=$checksumPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          Write-Host "Built: $($exe.Name) ($([Math]::Round($exe.Length / 1MB, 2)) MB)"
+          Write-Host "SHA256: $hash"
+
+      - name: Upload workflow build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: discord-bulk-image-uploader-win-x64-portable-${{ steps.meta.outputs.version }}
+          path: |
+            ${{ steps.artifact.outputs.exe_path }}
+            ${{ steps.artifact.outputs.checksum_path }}
+          retention-days: 30
+
+      - name: Attach Portable EXE to GitHub Release
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release upload "${{ steps.meta.outputs.tag }}" `
+            "${{ steps.artifact.outputs.exe_path }}" `
+            "${{ steps.artifact.outputs.checksum_path }}" `
+            --clobber

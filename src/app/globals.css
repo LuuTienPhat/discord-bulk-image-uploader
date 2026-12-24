@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-blurple: #5865f2;
+  --color-blurple-hover: #4752c4;
+  --color-discord-bg: #111216;
+  --color-discord-surface: #1b1d24;
+  --color-discord-elevated: #232630;
+  --color-discord-border: #2e3240;
+  --color-discord-green: #23a55a;
+  --color-discord-amber: #f0b232;
+  --color-discord-red: #f23f43;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace,
+    monospace;
+}
+
+@keyframes pulse-progress {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.progress-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    #5865f2 0%,
+    #7b86ff 45%,
+    #5865f2 100%
+  );
+  background-size: 200% 100%;
+  animation: pulse-progress 2.2s linear infinite;
+}
+
+/* Clean custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 132, 142, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 132, 142, 0.55);
+}

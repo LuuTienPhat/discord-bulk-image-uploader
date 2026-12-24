@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js & Electron build outputs
+.next/
+out/
+electron-dist/
+release/
+*.exe
+*.blockmap
+
+# Local tool / extension artifacts
+.github/modernize/
+
+# Secrets & local env
+.env
+.env.local
+.env.*.local
+
+# Runtime generated data & logs
+data/
+logs/
+.tmp-e2e-data/
+.tmp-e2e-logs/
+
+# Test artifacts
+playwright-report/
+test-results/
+coverage/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.log
+next-env.d.ts
+*.tsbuildinfo

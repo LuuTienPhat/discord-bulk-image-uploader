@@ -1,0 +1,83 @@
+{
+  "name": "discord-bulk-image-uploader",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Phat Luu",
+  "description": "Local Next.js + Electron desktop dashboard for bulk-uploading local folder images to Discord channels via REST API v10",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3000",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3000",
+    "lint": "eslint src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "next build && node scripts/run-e2e.mjs",
+    "electron:icon": "node scripts/generate-icon.mjs",
+    "electron:prepare": "node scripts/prepare-standalone.mjs",
+    "electron:dev": "electron .",
+    "electron:pack:win": "node scripts/generate-icon.mjs && node scripts/prepare-standalone.mjs && electron-builder --win portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.phatluu.discord-bulk-image-uploader",
+    "productName": "Discord Bulk Image Uploader",
+    "copyright": "Copyright © 2026 Phat Luu",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "asar": true,
+    "afterPack": "electron/after-pack.cjs",
+    "files": [
+      "electron/**/*",
+      "!electron/after-pack.cjs",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Discord-Bulk-Image-Uploader-v${version}-win-x64-portable.${ext}"
+    },
+    "portable": {
+      "artifactName": "Discord-Bulk-Image-Uploader-v${version}-win-x64-portable.${ext}",
+      "requestExecutionLevel": "user"
+    }
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "next": "^15.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.0",
+    "@playwright/test": "^1.52.0",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "eslint": "^9.25.0",
+    "eslint-config-next": "^15.5.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.0",
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "^3.1.0"
+  }
+}
