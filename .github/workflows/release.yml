@@ -1,4 +1,4 @@
-name: Release Windows Portable EXE
+name: Release Windows Installer & Portable ZIP
 
 on:
   release:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing GitHub Release tag (e.g. v1.0.0) to attach the portable .exe to (leave empty for workflow artifact only)"
+        description: "Existing GitHub Release tag (e.g. v1.0.0) to attach assets to (leave empty for workflow artifact only)"
         required: false
         type: string
 
@@ -14,8 +14,8 @@ permissions:
   contents: write
 
 jobs:
-  build-windows-portable:
-    name: Build & Publish Windows x64 Portable EXE
+  build-windows-release:
+    name: Build & Publish Windows x64 Setup EXE + Portable ZIP
     runs-on: windows-latest
 
     steps:
@@ -65,75 +65,92 @@ jobs:
         run: |
           npm version "${{ steps.meta.outputs.version }}" --no-git-tag-version --allow-same-version
 
-      - name: Build Windows x64 Portable EXE
+      - name: Build Windows x64 NSIS Setup EXE + Portable ZIP (optimized)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run electron:pack:win
 
-      - name: Smoke-test Portable EXE (launches embedded server & checks routes)
+      - name: Smoke-test unpacked Electron binary (embedded server, locales pruning, %APPDATA%, updater)
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Path release -Filter "*-win-x64-portable.exe" | Select-Object -First 1
-          if (-not $exe) { throw "Portable .exe not found" }
+          $unpackedExe = Resolve-Path "release\win-unpacked\Discord Bulk Image Uploader.exe"
+          $tmpStorage = Join-Path $env:RUNNER_TEMP "appdata-smoke-test"
+          New-Item -ItemType Directory -Path $tmpStorage -Force | Out-Null
+          $reportPath = Join-Path $tmpStorage "smoke-report.json"
 
-          $tmpDir = Join-Path $env:RUNNER_TEMP "portable-smoke-test"
-          New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
-          $copiedExe = Join-Path $tmpDir $exe.Name
-          Copy-Item $exe.FullName $copiedExe
-
-          $reportPath = Join-Path $tmpDir "smoke-report.json"
           $env:ELECTRON_SMOKE_TEST = "1"
           $env:ELECTRON_SMOKE_REPORT = $reportPath
+          $env:APP_STORAGE_ROOT = $tmpStorage
           $env:DISCORD_MOCK_MODE = "true"
 
-          $proc = Start-Process -FilePath $copiedExe -WorkingDirectory $tmpDir -Wait -PassThru
+          $proc = Start-Process -FilePath $unpackedExe -Wait -PassThru
           if (Test-Path $reportPath) {
             Get-Content $reportPath -Raw | Write-Host
+            $rep = Get-Content $reportPath -Raw | ConvertFrom-Json
+            if (-not $rep.ok) { throw "Smoke test reported ok=false" }
+            if ($rep.localesCount -gt 2) { throw "Expected <= 2 locales, got $($rep.localesCount)" }
+            if ($rep.exeDirHasDataClutter -or $rep.exeDirHasLogsClutter) {
+              throw "Unexpected data/ or logs/ created beside executable!"
+            }
           }
           if ($proc.ExitCode -ne 0) {
-            throw "Portable EXE smoke test failed with exit code $($proc.ExitCode)"
+            throw "Electron smoke test failed with exit code $($proc.ExitCode)"
           }
-          if (-not (Test-Path (Join-Path $tmpDir "data")) -or -not (Test-Path (Join-Path $tmpDir "logs"))) {
-            throw "Portable EXE did not create portable data/ and logs/ directories"
-          }
-          Remove-Item $tmpDir -Recurse -Force
+          Remove-Item $tmpStorage -Recurse -Force
 
-      - name: Verify Portable EXE artifact & generate SHA256SUMS
+      - name: Verify release artifacts & generate SHA256SUMS
         id: artifact
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Path release -Filter "*-win-x64-portable.exe" | Select-Object -First 1
-          if (-not $exe) {
-            throw "Portable .exe artifact was not generated in release/."
+          $setupExe = Get-ChildItem -Path release -Filter "*-win-x64-Setup.exe" | Select-Object -First 1
+          $blockmap = Get-ChildItem -Path release -Filter "*-win-x64-Setup.exe.blockmap" | Select-Object -First 1
+          $portableZip = Get-ChildItem -Path release -Filter "*-win-x64-portable.zip" | Select-Object -First 1
+          $latestYml = Get-Item -Path "release\latest.yml" -ErrorAction SilentlyContinue
+
+          if (-not $setupExe) { throw "Missing NSIS Setup.exe in release/" }
+          if (-not $portableZip) { throw "Missing portable.zip in release/" }
+          if (-not $latestYml) { throw "Missing latest.yml in release/ (required for electron-updater)" }
+
+          $checksumPath = Join-Path (Resolve-Path "release") "SHA256SUMS.txt"
+          $lines = @()
+          foreach ($f in @($setupExe, $portableZip)) {
+            $h = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $lines += "$h  $($f.Name)"
+            Write-Host "Built: $($f.Name) ($([Math]::Round($f.Length / 1MB, 2)) MB) SHA256=$h"
           }
+          $lines | Out-File -FilePath $checksumPath -Encoding ascii
 
-          $hash = (Get-FileHash -Path $exe.FullName -Algorithm SHA256).Hash.ToLower()
-          $checksumPath = Join-Path $exe.DirectoryName "SHA256SUMS.txt"
-          "$hash  $($exe.Name)" | Out-File -FilePath $checksumPath -Encoding ascii
-
-          "exe_path=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "exe_name=$($exe.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "setup_exe=$($setupExe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "blockmap=$($blockmap.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "portable_zip=$($portableZip.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "latest_yml=$($latestYml.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "checksum_path=$checksumPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-          Write-Host "Built: $($exe.Name) ($([Math]::Round($exe.Length / 1MB, 2)) MB)"
-          Write-Host "SHA256: $hash"
-
-      - name: Upload workflow build artifact
+      - name: Upload workflow build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: discord-bulk-image-uploader-win-x64-portable-${{ steps.meta.outputs.version }}
+          name: discord-bulk-image-uploader-win-x64-${{ steps.meta.outputs.version }}
           path: |
-            ${{ steps.artifact.outputs.exe_path }}
+            ${{ steps.artifact.outputs.setup_exe }}
+            ${{ steps.artifact.outputs.blockmap }}
+            ${{ steps.artifact.outputs.portable_zip }}
+            ${{ steps.artifact.outputs.latest_yml }}
             ${{ steps.artifact.outputs.checksum_path }}
           retention-days: 30
 
-      - name: Attach Portable EXE to GitHub Release
+      - name: Attach release assets to GitHub Release
         if: steps.meta.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          gh release upload "${{ steps.meta.outputs.tag }}" `
-            "${{ steps.artifact.outputs.exe_path }}" `
-            "${{ steps.artifact.outputs.checksum_path }}" `
-            --clobber
+          $files = @(
+            "${{ steps.artifact.outputs.setup_exe }}",
+            "${{ steps.artifact.outputs.portable_zip }}",
+            "${{ steps.artifact.outputs.latest_yml }}",
+            "${{ steps.artifact.outputs.checksum_path }}"
+          )
+          if ("${{ steps.artifact.outputs.blockmap }}" -ne "") {
+            $files += "${{ steps.artifact.outputs.blockmap }}"
+          }
+          gh release upload "${{ steps.meta.outputs.tag }}" @files --clobber

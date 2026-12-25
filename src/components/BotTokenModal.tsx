@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import {
   CheckCircle2,
   Eye,
@@ -19,6 +18,7 @@ interface BotTokenModalProps {
   open: boolean;
   onClose: () => void;
   onTokenUpdated: () => void;
+  onOpenBotDocs?: () => void;
 }
 
 type TokenSource = "saved" | "env" | "none";
@@ -28,6 +28,7 @@ export function BotTokenModal({
   open,
   onClose,
   onTokenUpdated,
+  onOpenBotDocs,
 }: BotTokenModalProps) {
   const t = MESSAGES[locale];
   const [tokenInput, setTokenInput] = useState("");
@@ -218,14 +219,18 @@ export function BotTokenModal({
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
             <div className="space-y-1">
               <p>{t.botTokenPrivacyNote}</p>
-              <Link
-                href="/docs#bot-setup"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block font-semibold text-[#5865F2] hover:underline dark:text-indigo-300"
-              >
-                {t.botTokenDocsLink}
-              </Link>
+              {onOpenBotDocs && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenBotDocs();
+                  }}
+                  className="inline-block font-semibold text-[#5865F2] hover:underline dark:text-indigo-300"
+                >
+                  {t.botTokenDocsLink}
+                </button>
+              )}
             </div>
           </div>
 

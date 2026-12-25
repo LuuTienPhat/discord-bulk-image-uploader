@@ -228,6 +228,7 @@ export function ConfigSidebar({
             value={folderPath}
             onChange={(e) => onFolderPathChange(e.target.value)}
             placeholder={t.folderPlaceholder}
+            title={folderPath.trim() ? folderPath : t.folderPlaceholder}
             className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-slate-900 outline-none focus:border-[#5865F2] disabled:opacity-60 dark:border-[#2e3240] dark:bg-[#111216] dark:text-slate-100"
           />
           <button

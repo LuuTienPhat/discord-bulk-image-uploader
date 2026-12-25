@@ -110,4 +110,21 @@ describe("JsonStore", () => {
     const reloaded = await store.getSettings();
     expect(reloaded.recentFolders).toEqual([]);
   });
+
+  it("persists and normalizes updateMode (ask|auto) and autoCheckUpdates cleanly", async () => {
+    const defaults = await store.getSettings();
+    expect(defaults.updateMode).toBe("ask");
+    expect(defaults.autoCheckUpdates).toBe(true);
+
+    const updated = await store.saveSettings({
+      updateMode: "auto",
+      autoCheckUpdates: false,
+    });
+    expect(updated.updateMode).toBe("auto");
+    expect(updated.autoCheckUpdates).toBe(false);
+
+    const reloaded = await store.getSettings();
+    expect(reloaded.updateMode).toBe("auto");
+    expect(reloaded.autoCheckUpdates).toBe(false);
+  });
 });

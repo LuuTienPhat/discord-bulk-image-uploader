@@ -26,6 +26,51 @@ export type LogLevel = "info" | "success" | "warn" | "error";
 
 export type PostUploadAction = "none" | "sleep" | "hibernate" | "shutdown";
 
+export type UpdateMode = "ask" | "auto";
+
+export type AppUpdateStatus =
+  | "idle"
+  | "checking"
+  | "available"
+  | "not-available"
+  | "downloading"
+  | "downloaded"
+  | "error";
+
+export interface AppUpdateState {
+  status: AppUpdateStatus;
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseUrl: string | null;
+  releaseNotes?: string | null;
+  percent: number;
+  bytesPerSecond: number;
+  transferred: number;
+  total: number;
+  canAutoInstall: boolean;
+  checkedAt: string | null;
+  error?: string | null;
+}
+
+export interface DesktopAppBridge {
+  isElectron: boolean;
+  platform: string;
+  version: string;
+  canAutoInstall: boolean;
+  openDataDir: () => Promise<boolean>;
+  updater: {
+    getState: () => Promise<AppUpdateState>;
+    syncPrefs: (prefs: {
+      updateMode: UpdateMode;
+      autoCheckUpdates: boolean;
+    }) => Promise<void>;
+    checkForUpdates: () => Promise<AppUpdateState>;
+    downloadUpdate: () => Promise<void>;
+    quitAndInstall: () => Promise<void>;
+    onStateChange: (cb: (state: AppUpdateState) => void) => () => void;
+  };
+}
+
 export interface PowerActionState {
   action: PostUploadAction;
   status:
@@ -213,6 +258,8 @@ export interface AppSettings {
   lastChannelId: string;
   lastChannelName: string;
   recentFolders: string[];
+  updateMode: UpdateMode;
+  autoCheckUpdates: boolean;
 }
 
 export interface RunHistoryRecord {
@@ -251,4 +298,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lastChannelId: "",
   lastChannelName: "",
   recentFolders: [],
+  updateMode: "ask",
+  autoCheckUpdates: true,
 };

@@ -56,6 +56,11 @@ export class JsonStore {
               typeof item === "string" && item.trim().length > 0,
           )
         : [],
+      updateMode: stored.updateMode === "auto" ? "auto" : "ask",
+      autoCheckUpdates:
+        typeof stored.autoCheckUpdates === "boolean"
+          ? stored.autoCheckUpdates
+          : true,
     };
   }
 
@@ -91,6 +96,12 @@ export class JsonStore {
           Number(partial.maxBatchPayloadMb ?? current.maxBatchPayloadMb) || 25,
         ),
       ),
+      updateMode:
+        (partial.updateMode ?? current.updateMode) === "auto" ? "auto" : "ask",
+      autoCheckUpdates:
+        typeof partial.autoCheckUpdates === "boolean"
+          ? partial.autoCheckUpdates
+          : current.autoCheckUpdates,
     };
     await this.writeJsonAtomic(this.settingsPath, merged);
     return merged;

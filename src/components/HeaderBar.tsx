@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
 import {
   BookOpen,
   Bot,
@@ -11,6 +9,7 @@ import {
   Languages,
   Moon,
   RefreshCw,
+  Settings,
   ShieldAlert,
   Sun,
   Wifi,
@@ -21,53 +20,42 @@ import { Locale, MESSAGES } from "@/lib/client/i18n";
 
 interface HeaderBarProps {
   locale: Locale;
+  theme: "dark" | "light";
   onToggleLocale: () => void;
+  onToggleTheme: () => void;
   botInfo: DiscordBotInfo | null;
   checkingBot: boolean;
   dryRun: boolean;
   globalMockMode: boolean;
   isJobActive: boolean;
   sseConnected: boolean;
+  hasUpdateNotification: boolean;
   onToggleDryRun: (next: boolean) => void;
   onRefreshBot: () => void;
   onOpenTokenModal: () => void;
+  onOpenDocs: () => void;
+  onOpenSettings: () => void;
 }
 
 export function HeaderBar({
   locale,
+  theme,
   onToggleLocale,
+  onToggleTheme,
   botInfo,
   checkingBot,
   dryRun,
   globalMockMode,
   isJobActive,
   sseConnected,
+  hasUpdateNotification,
   onToggleDryRun,
   onRefreshBot,
   onOpenTokenModal,
+  onOpenDocs,
+  onOpenSettings,
 }: HeaderBarProps) {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const t = MESSAGES[locale];
-
-  useEffect(() => {
-    const isDark = document.documentElement.classList.contains("dark");
-    setTheme(isDark ? "dark" : "light");
-  }, []);
-
-  const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    if (next === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-    try {
-      localStorage.setItem("discord-uploader-theme", next);
-    } catch {
-      // ignore storage errors
-    }
-  };
 
   return (
     <header
@@ -184,18 +172,17 @@ export function HeaderBar({
             </span>
           </button>
 
-          {/* Documentation Link (opens in a new tab) */}
-          <Link
-            href="/docs"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="docs-link"
+          {/* Documentation Side Panel Trigger */}
+          <button
+            type="button"
+            data-testid="docs-button"
+            onClick={onOpenDocs}
             title={t.docsNavLinkTitle}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-3 text-xs font-semibold text-slate-700 transition hover:border-[#5865F2]/50 hover:bg-[#5865F2]/10 hover:text-[#5865F2] dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-200 dark:hover:border-[#5865F2]/60 dark:hover:text-indigo-300"
           >
             <BookOpen className="h-3.5 w-3.5 text-[#5865F2]" />
             <span>{t.docsNavLink}</span>
-          </Link>
+          </button>
 
           {/* Language Switcher (VI / EN) */}
           <button
@@ -220,7 +207,7 @@ export function HeaderBar({
           <button
             type="button"
             data-testid="theme-toggle"
-            onClick={toggleTheme}
+            onClick={onToggleTheme}
             aria-label={t.themeToggleAria}
             title={theme === "dark" ? t.themeToLight : t.themeToDark}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition hover:bg-slate-200 dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-200 dark:hover:bg-[#2e3240]"
@@ -229,6 +216,24 @@ export function HeaderBar({
               <Sun className="h-4 w-4 text-amber-400" />
             ) : (
               <Moon className="h-4 w-4 text-indigo-600" />
+            )}
+          </button>
+
+          {/* Settings Side Panel Trigger */}
+          <button
+            type="button"
+            data-testid="settings-button"
+            onClick={onOpenSettings}
+            aria-label={t.settingsButtonAria}
+            title={t.settingsButtonTitle}
+            className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition hover:border-[#5865F2]/50 hover:bg-[#5865F2]/10 hover:text-[#5865F2] dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-200 dark:hover:border-[#5865F2]/60 dark:hover:text-indigo-300"
+          >
+            <Settings className="h-4 w-4" />
+            {hasUpdateNotification && (
+              <span
+                data-testid="settings-update-dot"
+                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#232630]"
+              />
             )}
           </button>
         </div>

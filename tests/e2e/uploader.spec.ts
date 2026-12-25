@@ -498,7 +498,7 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
   test("supports deleting/clearing recent folders, collapsing Live Preview to a single bar (persisted), and 3-part History pagination (5/10/20 per page)", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "networkidle" });
 
     // 1. Recent Folders: remove individual item (x) & Clear All, persisted across reload
     await page.getByTestId("folder-path-input").fill(fixtureDir);
@@ -826,33 +826,47 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
       timeout: 10_000,
     });
 
-    // 8. Header Docs link opens /docs in a new tab with Sticky TOC, Search, VI/EN toggle, Footer & Back-to-Top
-    const docsLink = page.getByTestId("docs-link");
-    await expect(docsLink).toHaveAttribute("href", "/docs");
-    await expect(docsLink).toHaveAttribute("target", "_blank");
+    // 8. Neutral folder placeholder/tooltip + Docs Side Panel (blurred backdrop) + standalone /docs route
+    await page.getByTestId("folder-path-input").fill("");
+    await expect(page.getByTestId("folder-path-input")).toHaveAttribute(
+      "placeholder",
+      "Nhập đường dẫn thư mục ảnh...",
+    );
+    await expect(page.getByTestId("folder-path-input")).toHaveAttribute(
+      "title",
+      "Nhập đường dẫn thư mục ảnh...",
+    );
 
-    const [docsPage] = await Promise.all([
-      context.waitForEvent("page"),
-      docsLink.click(),
-    ]);
+    // Clicking Header Docs button opens Side Panel Drawer with blurred backdrop (no new tab!)
+    await page.getByTestId("docs-button").click();
+    await expect(page.getByTestId("docs-drawer")).toBeVisible();
+    await expect(page.getByTestId("docs-drawer-backdrop")).toHaveClass(
+      /backdrop-blur/,
+    );
+
+    // Search filter inside Docs Side Panel
+    await page.getByTestId("docs-drawer").getByTestId("docs-search-input").fill("429");
+    await expect(page.locator("#drawer-troubleshooting")).toBeVisible();
+    await expect(page.locator("#drawer-bot-setup")).toBeHidden();
+    await page.getByTestId("docs-drawer").getByTestId("docs-search-input").fill("");
+    await expect(page.locator("#drawer-bot-setup")).toBeVisible();
+
+    // Close Docs Side Panel cleanly via close button
+    await page.getByTestId("docs-drawer-close").click();
+    await expect(page.getByTestId("docs-drawer")).toBeHidden();
+
+    // Also verify direct /docs standalone page still works cleanly with Sticky TOC & Back-to-Top
+    const docsPage = await context.newPage();
     const docsConsoleErrors: string[] = [];
     docsPage.on("console", (msg) => {
       if (msg.type() === "error") docsConsoleErrors.push(msg.text());
     });
 
-    await docsPage.waitForLoadState("networkidle");
-    expect(docsPage.url()).toContain("/docs");
+    await docsPage.goto("/docs", { waitUntil: "networkidle" });
     await expect(docsPage.getByTestId("docs-toc")).toBeVisible();
     await expect(docsPage.getByTestId("app-footer")).toContainText(
       "© 2026 Phat Luu. All rights reserved.",
     );
-
-    // Filter docs sections via search
-    await docsPage.getByTestId("docs-search-input").fill("429");
-    await expect(docsPage.locator("#troubleshooting")).toBeVisible();
-    await expect(docsPage.locator("#bot-setup")).toBeHidden();
-    await docsPage.getByTestId("docs-search-input").fill("");
-    await expect(docsPage.locator("#bot-setup")).toBeVisible();
 
     // Switch language VI -> EN on /docs
     await docsPage.getByTestId("docs-language-toggle").click();
@@ -877,7 +891,41 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
 
     await docsPage.close();
 
-    // 9. In-app Bot Token modal opens, saves locally (mock mode), clears cleanly, and closes
+    // 9. Settings Side Panel (gear icon, blurred backdrop, 2 update modes persisted, check updates, storage info)
+    await page.getByTestId("settings-button").click();
+    await expect(page.getByTestId("settings-drawer")).toBeVisible();
+    await expect(page.getByTestId("settings-drawer-backdrop")).toHaveClass(
+      /backdrop-blur/,
+    );
+    await expect(page.getByTestId("settings-current-version")).toContainText("v1.");
+    await expect(page.getByTestId("settings-data-dir")).toBeVisible();
+    await expect(page.getByTestId("update-mode-ask")).toBeChecked();
+
+    // Switch to Mode 2 (Auto-download) & toggle autoCheckUpdates, then verify persistence across reload
+    await page.getByTestId("update-mode-auto").check();
+    await page.getByTestId("auto-check-updates-checkbox").uncheck();
+
+    // Click Check for Updates -> displays clean status box in mock mode
+    await page.getByTestId("check-updates-button").click();
+    await expect(page.getByTestId("update-status-box")).toBeVisible();
+    await expect(page.getByTestId("update-status-box")).toContainText(
+      "phiên bản mới nhất",
+    );
+
+    await page.getByTestId("settings-drawer-close").click();
+    await expect(page.getByTestId("settings-drawer")).toBeHidden();
+
+    // Reload and confirm update preferences persisted in settings.json
+    await page.reload();
+    await page.getByTestId("settings-button").click();
+    await expect(page.getByTestId("update-mode-auto")).toBeChecked();
+    await expect(page.getByTestId("auto-check-updates-checkbox")).not.toBeChecked();
+    // Restore default Mode 1 & autoCheck=true
+    await page.getByTestId("update-mode-ask").check();
+    await page.getByTestId("auto-check-updates-checkbox").check();
+    await page.getByTestId("settings-drawer-close").click();
+
+    // 10. In-app Bot Token modal opens, saves locally (mock mode), clears cleanly, and closes
     await page.getByTestId("bot-token-settings-button").click();
     await expect(page.getByTestId("bot-token-modal")).toBeVisible();
     await page.getByTestId("bot-token-input").fill("Bot e2e-demo-token-12345");

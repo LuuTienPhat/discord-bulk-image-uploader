@@ -17,23 +17,41 @@
     "electron:icon": "node scripts/generate-icon.mjs",
     "electron:prepare": "node scripts/prepare-standalone.mjs",
     "electron:dev": "electron .",
-    "electron:pack:win": "node scripts/generate-icon.mjs && node scripts/prepare-standalone.mjs && electron-builder --win portable --x64 --publish never"
+    "electron:pack:win": "node scripts/pack-win.mjs"
   },
   "build": {
     "appId": "com.phatluu.discord-bulk-image-uploader",
     "productName": "Discord Bulk Image Uploader",
     "copyright": "Copyright © 2026 Phat Luu",
+    "compression": "maximum",
     "directories": {
       "output": "release",
       "buildResources": "build"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "LuuTienPhat",
+        "repo": "discord-bulk-image-uploader"
+      }
+    ],
     "asar": true,
     "afterPack": "electron/after-pack.cjs",
     "files": [
       "electron/**/*",
       "!electron/after-pack.cjs",
       "package.json",
-      "!node_modules/**"
+      "node_modules/**/*",
+      "!node_modules/next/**/*",
+      "!node_modules/@next/**/*",
+      "!node_modules/@swc/**/*",
+      "!node_modules/@img/**/*",
+      "!node_modules/sharp/**/*",
+      "!node_modules/react/**/*",
+      "!node_modules/react-dom/**/*",
+      "!node_modules/lucide-react/**/*",
+      "!node_modules/caniuse-lite/**/*",
+      "!node_modules/typescript/**/*"
     ],
     "extraResources": [
       {
@@ -44,21 +62,26 @@
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ],
-      "icon": "build/icon.ico",
-      "artifactName": "Discord-Bulk-Image-Uploader-v${version}-win-x64-portable.${ext}"
+      "icon": "build/icon.ico"
     },
-    "portable": {
-      "artifactName": "Discord-Bulk-Image-Uploader-v${version}-win-x64-portable.${ext}",
-      "requestExecutionLevel": "user"
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Discord Bulk Image Uploader",
+      "artifactName": "Discord-Bulk-Image-Uploader-v${version}-win-x64-Setup.${ext}"
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.511.0",
     "next": "^15.5.0",
     "react": "^19.1.0",

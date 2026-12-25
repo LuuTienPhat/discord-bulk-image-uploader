@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { History, Images, Terminal } from "lucide-react";
 import {
+  AppUpdateState,
   DEFAULT_APP_SETTINGS,
+  DesktopAppBridge,
   DiscordBotInfo,
   DiscordCategory,
   DiscordChannel,
@@ -13,6 +15,7 @@ import {
   LogEntry,
   PostUploadAction,
   RunHistoryRecord,
+  UpdateMode,
   UploadJobSnapshot,
 } from "@/lib/types";
 import {
@@ -47,6 +50,28 @@ import { LiveLogTab } from "@/components/LiveLogTab";
 import { HistoryTab } from "@/components/HistoryTab";
 import { FolderBrowserModal } from "@/components/FolderBrowserModal";
 import { BotTokenModal } from "@/components/BotTokenModal";
+import { DocsDrawer } from "@/components/DocsDrawer";
+import { SettingsDrawer } from "@/components/SettingsDrawer";
+import { UpdateBanner } from "@/components/UpdateBanner";
+
+declare global {
+  interface Window {
+    desktopApp?: DesktopAppBridge;
+  }
+}
+
+const INITIAL_UPDATE_STATE: AppUpdateState = {
+  status: "idle",
+  currentVersion: "1.0.0",
+  latestVersion: null,
+  releaseUrl: null,
+  percent: 0,
+  bytesPerSecond: 0,
+  transferred: 0,
+  total: 0,
+  canAutoInstall: false,
+  checkedAt: null,
+};
 
 const INITIAL_SNAPSHOT: UploadJobSnapshot = {
   seq: 0,
@@ -80,8 +105,9 @@ const INITIAL_SNAPSHOT: UploadJobSnapshot = {
 };
 
 export function DashboardClient() {
-  // Language state (Vietnamese default, toggleable to English)
+  // Language & Theme state (synchronized across HeaderBar and SettingsDrawer)
   const [locale, setLocale] = useState<Locale>("vi");
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const t = MESSAGES[locale];
 
   useEffect(() => {
@@ -92,10 +118,11 @@ export function DashboardClient() {
     } catch {
       // ignore storage errors
     }
+    const isDark = document.documentElement.classList.contains("dark");
+    setTheme(isDark ? "dark" : "light");
   }, []);
 
-  const handleToggleLocale = () => {
-    const next: Locale = locale === "vi" ? "en" : "vi";
+  const handleSelectLocale = (next: Locale) => {
     setLocale(next);
     document.documentElement.lang = next;
     try {
@@ -103,6 +130,28 @@ export function DashboardClient() {
     } catch {
       // ignore storage errors
     }
+  };
+
+  const handleToggleLocale = () => {
+    handleSelectLocale(locale === "vi" ? "en" : "vi");
+  };
+
+  const handleSelectTheme = (next: "dark" | "light") => {
+    setTheme(next);
+    if (next === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+    try {
+      localStorage.setItem("discord-uploader-theme", next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleToggleTheme = () => {
+    handleSelectTheme(theme === "dark" ? "light" : "dark");
   };
 
   // Bot & Discord state — strictly isolated between Dropdown and Manual ID tabs
@@ -137,6 +186,27 @@ export function DashboardClient() {
   const [recentFolders, setRecentFolders] = useState<string[]>([]);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [docsDrawerOpen, setDocsDrawerOpen] = useState(false);
+  const [docsInitialSection, setDocsInitialSection] = useState<string | null>(
+    null,
+  );
+  const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
+  const [tokenSource, setTokenSource] = useState<"saved" | "env" | "none">(
+    "none",
+  );
+  const [appDataDir, setAppDataDir] = useState("");
+  const [canOpenDataDir, setCanOpenDataDir] = useState(false);
+
+  // App Updates state (supports both Electron electron-updater IPC and Web/Portable GitHub Releases API)
+  const [updateMode, setUpdateMode] = useState<UpdateMode>(
+    DEFAULT_APP_SETTINGS.updateMode,
+  );
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.autoCheckUpdates,
+  );
+  const [updateState, setUpdateState] =
+    useState<AppUpdateState>(INITIAL_UPDATE_STATE);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const [scanPage, setScanPage] = useState<FolderScanPage | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -495,8 +565,64 @@ export function DashboardClient() {
         setMoveToUploaded(s.moveToUploaded);
         setDryRun(s.dryRun);
         setRecentFolders(s.recentFolders ?? []);
-        if (s.lastFolderPath && !userEditedFolderRef.current) {
+        setUpdateMode(s.updateMode === "auto" ? "auto" : "ask");
+        setAutoCheckUpdates(
+          typeof s.autoCheckUpdates === "boolean" ? s.autoCheckUpdates : true,
+        );
+        const folderInputFocused =
+          typeof document !== "undefined" &&
+          document.activeElement?.getAttribute("data-testid") ===
+            "folder-path-input";
+        const shouldRestoreLastFolder =
+          Boolean(s.lastFolderPath) &&
+          !userEditedFolderRef.current &&
+          !folderInputFocused;
+        if (shouldRestoreLastFolder) {
           setFolderPath(s.lastFolderPath);
+        }
+
+        // Load app info (version & %APPDATA% storage path) and token source
+        fetch("/api/app/info", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((info: { version?: string; dataDir?: string } | null) => {
+            if (!active || !info) return;
+            if (info.dataDir) setAppDataDir(info.dataDir);
+            if (info.version) {
+              setUpdateState((prev) => ({
+                ...prev,
+                currentVersion: prev.currentVersion === "1.0.0" ? info.version! : prev.currentVersion,
+              }));
+            }
+          })
+          .catch(() => undefined);
+
+        fetch("/api/discord/token", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((tok: { source?: "saved" | "env" | "none" } | null) => {
+            if (active && tok?.source) setTokenSource(tok.source);
+          })
+          .catch(() => undefined);
+
+        const bridge = typeof window !== "undefined" ? window.desktopApp : undefined;
+        if (bridge?.isElectron) {
+          setCanOpenDataDir(typeof bridge.openDataDir === "function");
+          if (bridge.updater) {
+            void bridge.updater
+              .syncPrefs({
+                updateMode: s.updateMode === "auto" ? "auto" : "ask",
+                autoCheckUpdates:
+                  typeof s.autoCheckUpdates === "boolean"
+                    ? s.autoCheckUpdates
+                    : true,
+              })
+              .catch(() => undefined);
+            void bridge.updater
+              .getState()
+              .then((st) => {
+                if (active && st) setUpdateState(st);
+              })
+              .catch(() => undefined);
+          }
         }
 
         await loadDiscordInfo(s.dryRun);
@@ -567,6 +693,113 @@ export function DashboardClient() {
       es.close();
     };
   }, [sseReady, applySnapshot]);
+
+  // Subscribe to Electron autoUpdater live state events when running inside Desktop app
+  useEffect(() => {
+    const bridge = typeof window !== "undefined" ? window.desktopApp : undefined;
+    if (!bridge?.updater?.onStateChange) return;
+    return bridge.updater.onStateChange((nextState) => {
+      setUpdateState(nextState);
+      if (nextState.status === "available" || nextState.status === "downloaded") {
+        setUpdateBannerDismissed(false);
+      }
+    });
+  }, []);
+
+  const refreshTokenSource = useCallback(async () => {
+    try {
+      const res = await fetch("/api/discord/token", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as { source?: "saved" | "env" | "none" };
+      if (json.source) setTokenSource(json.source);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleUpdateModeChange = async (nextMode: UpdateMode) => {
+    setUpdateMode(nextMode);
+    await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updateMode: nextMode }),
+    }).catch(() => undefined);
+    await window.desktopApp?.updater
+      ?.syncPrefs({ updateMode: nextMode, autoCheckUpdates })
+      .catch(() => undefined);
+  };
+
+  const handleAutoCheckUpdatesChange = async (enabled: boolean) => {
+    setAutoCheckUpdates(enabled);
+    await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ autoCheckUpdates: enabled }),
+    }).catch(() => undefined);
+    await window.desktopApp?.updater
+      ?.syncPrefs({ updateMode, autoCheckUpdates: enabled })
+      .catch(() => undefined);
+  };
+
+  const handleCheckUpdates = async () => {
+    setUpdateBannerDismissed(false);
+    const bridge = typeof window !== "undefined" ? window.desktopApp : undefined;
+    if (bridge?.canAutoInstall && bridge.updater) {
+      setUpdateState((prev) => ({ ...prev, status: "checking", error: null }));
+      try {
+        const next = await bridge.updater.checkForUpdates();
+        if (next) setUpdateState(next);
+      } catch (err) {
+        setUpdateState((prev) => ({
+          ...prev,
+          status: "error",
+          error: err instanceof Error ? err.message : "Update check failed.",
+        }));
+      }
+      return;
+    }
+
+    // Portable .zip or Web fallback: check latest GitHub Release via local server API
+    setUpdateState((prev) => ({ ...prev, status: "checking", error: null }));
+    try {
+      const res = await fetch("/api/app/updates", { cache: "no-store" });
+      const json = (await res.json()) as AppUpdateState;
+      setUpdateState(json);
+    } catch (err) {
+      setUpdateState((prev) => ({
+        ...prev,
+        status: "error",
+        error: err instanceof Error ? err.message : "Update check failed.",
+      }));
+    }
+  };
+
+  const handleDownloadUpdate = async () => {
+    try {
+      await window.desktopApp?.updater?.downloadUpdate();
+    } catch (err) {
+      setUpdateState((prev) => ({
+        ...prev,
+        status: "error",
+        error: err instanceof Error ? err.message : "Download failed.",
+      }));
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (isRestartBlocked) return;
+    await window.desktopApp?.updater?.quitAndInstall();
+  };
+
+  const isRestartBlocked =
+    isJobActive ||
+    snapshot.powerActionState.status === "countdown" ||
+    snapshot.powerActionState.status === "executing";
+
+  const hasUpdateNotification =
+    updateState.status === "available" ||
+    updateState.status === "downloading" ||
+    updateState.status === "downloaded";
 
   // Auto-refresh history & gallery when job finishes
   useEffect(() => {
@@ -817,16 +1050,37 @@ export function DashboardClient() {
     <div className="flex min-h-screen flex-col">
       <HeaderBar
         locale={locale}
+        theme={theme}
         onToggleLocale={handleToggleLocale}
+        onToggleTheme={handleToggleTheme}
         botInfo={botInfo}
         checkingBot={checkingBot}
         dryRun={dryRun}
         globalMockMode={globalMockMode}
         isJobActive={isJobActive}
         sseConnected={sseConnected}
+        hasUpdateNotification={hasUpdateNotification}
         onToggleDryRun={(next) => void handleToggleDryRun(next)}
         onRefreshBot={() => void loadDiscordInfo(dryRun || globalMockMode)}
         onOpenTokenModal={() => setTokenModalOpen(true)}
+        onOpenDocs={() => {
+          setDocsInitialSection(null);
+          setDocsDrawerOpen(true);
+        }}
+        onOpenSettings={() => {
+          void refreshTokenSource();
+          setSettingsDrawerOpen(true);
+        }}
+      />
+
+      <UpdateBanner
+        locale={locale}
+        updateState={updateState}
+        dismissed={updateBannerDismissed}
+        isRestartBlocked={isRestartBlocked}
+        onDismiss={() => setUpdateBannerDismissed(true)}
+        onDownload={() => void handleDownloadUpdate()}
+        onInstall={() => void handleInstallUpdate()}
       />
 
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 lg:px-6">
@@ -1078,7 +1332,47 @@ export function DashboardClient() {
         locale={locale}
         open={tokenModalOpen}
         onClose={() => setTokenModalOpen(false)}
-        onTokenUpdated={() => void loadDiscordInfo(dryRun || globalMockMode)}
+        onTokenUpdated={() => {
+          void refreshTokenSource();
+          void loadDiscordInfo(dryRun || globalMockMode);
+        }}
+        onOpenBotDocs={() => {
+          setDocsInitialSection("bot-setup");
+          setDocsDrawerOpen(true);
+        }}
+      />
+
+      <DocsDrawer
+        locale={locale}
+        open={docsDrawerOpen}
+        initialSection={docsInitialSection}
+        onClose={() => setDocsDrawerOpen(false)}
+      />
+
+      <SettingsDrawer
+        locale={locale}
+        theme={theme}
+        open={settingsDrawerOpen}
+        onClose={() => setSettingsDrawerOpen(false)}
+        onSelectLocale={handleSelectLocale}
+        onSelectTheme={handleSelectTheme}
+        updateState={updateState}
+        updateMode={updateMode}
+        autoCheckUpdates={autoCheckUpdates}
+        isRestartBlocked={isRestartBlocked}
+        onUpdateModeChange={(mode) => void handleUpdateModeChange(mode)}
+        onAutoCheckUpdatesChange={(enabled) =>
+          void handleAutoCheckUpdatesChange(enabled)
+        }
+        onCheckUpdates={() => void handleCheckUpdates()}
+        onDownloadUpdate={() => void handleDownloadUpdate()}
+        onInstallUpdate={() => void handleInstallUpdate()}
+        tokenSource={tokenSource}
+        isJobActive={isJobActive}
+        onOpenTokenModal={() => setTokenModalOpen(true)}
+        dataDir={appDataDir}
+        canOpenDataDir={canOpenDataDir}
+        onOpenDataDir={() => void window.desktopApp?.openDataDir?.()}
       />
 
       <AppFooter locale={locale} />

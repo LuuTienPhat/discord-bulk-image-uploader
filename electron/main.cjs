@@ -1,50 +1,120 @@
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const http = require("http");
 const net = require("net");
 const path = require("path");
 
+let autoUpdater = null;
+let updaterLoaded = false;
+try {
+  ({ autoUpdater } = require("electron-updater"));
+  updaterLoaded = Boolean(autoUpdater);
+} catch {
+  autoUpdater = null;
+  updaterLoaded = false;
+}
+
+const RELEASES_PAGE_URL =
+  "https://github.com/LuuTienPhat/discord-bulk-image-uploader/releases";
+const SMOKE_TEST = process.env.ELECTRON_SMOKE_TEST === "1";
+
 let mainWindow = null;
 let serverProcess = null;
 let serverPort = null;
 let isQuitting = false;
+let activeDataDir = "";
 
-const SMOKE_TEST = process.env.ELECTRON_SMOKE_TEST === "1";
+let updatePrefs = {
+  updateMode: "ask",
+  autoCheckUpdates: true,
+};
 
-function ensureWritableDir(dirPath) {
+/**
+ * Distinguishes an NSIS-installed build (where electron-updater can safely
+ * perform differential .blockmap downloads & self-install) from an extracted
+ * Portable .zip build or local dev run.
+ */
+function detectCanAutoInstall() {
+  if (!app.isPackaged || !updaterLoaded) return false;
+  const appUpdateYml = path.join(process.resourcesPath, "app-update.yml");
+  if (!fs.existsSync(appUpdateYml)) return false;
   try {
-    fs.mkdirSync(dirPath, { recursive: true });
-    const probe = path.join(dirPath, `.write-probe-${process.pid}`);
-    fs.writeFileSync(probe, "ok");
-    fs.unlinkSync(probe);
-    return true;
+    const exeDir = path.dirname(process.execPath);
+    const entries = fs.readdirSync(exeDir);
+    return entries.some((name) => /^uninstall.*\.exe$/i.test(name));
   } catch {
     return false;
   }
 }
 
+const canAutoInstall = detectCanAutoInstall();
+
+let updateState = {
+  status: "idle",
+  currentVersion: app.getVersion(),
+  latestVersion: null,
+  releaseUrl: RELEASES_PAGE_URL,
+  releaseNotes: null,
+  percent: 0,
+  bytesPerSecond: 0,
+  transferred: 0,
+  total: 0,
+  canAutoInstall,
+  checkedAt: null,
+  error: null,
+};
+
+function broadcastUpdateState(patch) {
+  updateState = { ...updateState, ...patch, canAutoInstall };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("updater:state", updateState);
+  }
+}
+
 /**
- * In Windows Portable .exe mode, electron-builder sets PORTABLE_EXECUTABLE_DIR
- * to the folder containing the .exe. Storing data/ and logs/ there makes the app
- * truly portable; falls back safely to %APPDATA% if that folder is read-only.
+ * Always stores data/ and logs/ cleanly inside %APPDATA%\Discord Bulk Image Uploader\
+ * so the folder containing the executable stays completely clean and upgrades
+ * preserve settings, Bot Token, and run history.
  */
 function resolveStorageRoot() {
-  if (process.env.APP_PORTABLE_ROOT) {
-    const customRoot = path.resolve(process.env.APP_PORTABLE_ROOT);
-    if (ensureWritableDir(customRoot)) {
-      return customRoot;
-    }
+  if (process.env.APP_STORAGE_ROOT) {
+    const customRoot = path.resolve(process.env.APP_STORAGE_ROOT);
+    fs.mkdirSync(customRoot, { recursive: true });
+    return customRoot;
   }
-
-  if (app.isPackaged && process.env.PORTABLE_EXECUTABLE_DIR) {
-    const portableDir = path.resolve(process.env.PORTABLE_EXECUTABLE_DIR);
-    if (ensureWritableDir(path.join(portableDir, "data"))) {
-      return portableDir;
-    }
-  }
-
   return app.getPath("userData");
+}
+
+function readSavedUpdatePrefs(dataDir) {
+  try {
+    const raw = fs.readFileSync(path.join(dataDir, "settings.json"), "utf8");
+    const parsed = JSON.parse(raw);
+    return {
+      updateMode: parsed.updateMode === "auto" ? "auto" : "ask",
+      autoCheckUpdates:
+        typeof parsed.autoCheckUpdates === "boolean"
+          ? parsed.autoCheckUpdates
+          : true,
+    };
+  } catch {
+    return { updateMode: "ask", autoCheckUpdates: true };
+  }
+}
+
+function applyUpdaterPrefs(nextPrefs) {
+  updatePrefs = {
+    updateMode: nextPrefs.updateMode === "auto" ? "auto" : "ask",
+    autoCheckUpdates:
+      typeof nextPrefs.autoCheckUpdates === "boolean"
+        ? nextPrefs.autoCheckUpdates
+        : true,
+  };
+  if (autoUpdater) {
+    autoUpdater.autoDownload = updatePrefs.updateMode === "auto";
+    autoUpdater.autoInstallOnAppQuit = updatePrefs.updateMode === "auto";
+    autoUpdater.allowPrerelease = false;
+  }
 }
 
 function parseEnvFile(filePath) {
@@ -74,11 +144,13 @@ function parseEnvFile(filePath) {
 
 function loadOptionalEnv(storageRoot) {
   const merged = {};
+  const exeDir = app.isPackaged ? path.dirname(process.execPath) : "";
   const candidates = [
-    path.join(app.getPath("userData"), ".env"),
-    path.join(app.getPath("userData"), ".env.local"),
     path.join(storageRoot, ".env"),
     path.join(storageRoot, ".env.local"),
+    ...(exeDir
+      ? [path.join(exeDir, ".env"), path.join(exeDir, ".env.local")]
+      : []),
   ];
   for (const filePath of candidates) {
     Object.assign(merged, parseEnvFile(filePath));
@@ -218,6 +290,7 @@ async function startEmbeddedServer(storageRoot) {
 
   const dataDir = path.join(storageRoot, "data");
   const logsDir = path.join(storageRoot, "logs");
+  activeDataDir = dataDir;
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(logsDir, { recursive: true });
 
@@ -261,6 +334,125 @@ async function startEmbeddedServer(storageRoot) {
 
   await waitForServerReady(baseUrl);
   return baseUrl;
+}
+
+function setupAutoUpdaterEvents() {
+  if (!autoUpdater || !canAutoInstall) return;
+
+  autoUpdater.on("checking-for-update", () => {
+    broadcastUpdateState({
+      status: "checking",
+      error: null,
+      checkedAt: new Date().toISOString(),
+    });
+  });
+
+  autoUpdater.on("update-available", (info) => {
+    const version = info?.version || null;
+    broadcastUpdateState({
+      status: "available",
+      latestVersion: version,
+      releaseUrl: version
+        ? `${RELEASES_PAGE_URL}/tag/v${version}`
+        : RELEASES_PAGE_URL,
+      releaseNotes:
+        typeof info?.releaseNotes === "string" ? info.releaseNotes : null,
+      percent: 0,
+      error: null,
+      checkedAt: new Date().toISOString(),
+    });
+  });
+
+  autoUpdater.on("update-not-available", (info) => {
+    broadcastUpdateState({
+      status: "not-available",
+      latestVersion: info?.version || app.getVersion(),
+      error: null,
+      checkedAt: new Date().toISOString(),
+    });
+  });
+
+  autoUpdater.on("download-progress", (progress) => {
+    broadcastUpdateState({
+      status: "downloading",
+      percent: progress?.percent || 0,
+      bytesPerSecond: progress?.bytesPerSecond || 0,
+      transferred: progress?.transferred || 0,
+      total: progress?.total || 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on("update-downloaded", (info) => {
+    const version = info?.version || updateState.latestVersion;
+    broadcastUpdateState({
+      status: "downloaded",
+      latestVersion: version,
+      percent: 100,
+      error: null,
+    });
+  });
+
+  autoUpdater.on("error", (err) => {
+    broadcastUpdateState({
+      status: "error",
+      error: err instanceof Error ? err.message : String(err),
+      checkedAt: new Date().toISOString(),
+    });
+  });
+}
+
+function registerIpcHandlers() {
+  ipcMain.on("app:get-meta", (event) => {
+    event.returnValue = {
+      version: app.getVersion(),
+      canAutoInstall,
+    };
+  });
+
+  ipcMain.handle("app:open-data-dir", async () => {
+    if (!activeDataDir) return false;
+    await shell.openPath(activeDataDir);
+    return true;
+  });
+
+  ipcMain.handle("updater:get-state", () => updateState);
+
+  ipcMain.handle("updater:sync-prefs", (_ev, prefs) => {
+    if (prefs && typeof prefs === "object") {
+      applyUpdaterPrefs(prefs);
+    }
+  });
+
+  ipcMain.handle("updater:check", async () => {
+    if (!autoUpdater || !canAutoInstall) {
+      return updateState;
+    }
+    try {
+      await autoUpdater.checkForUpdates();
+    } catch (err) {
+      broadcastUpdateState({
+        status: "error",
+        error: err instanceof Error ? err.message : String(err),
+        checkedAt: new Date().toISOString(),
+      });
+    }
+    return updateState;
+  });
+
+  ipcMain.handle("updater:download", async () => {
+    if (!autoUpdater || !canAutoInstall) return;
+    broadcastUpdateState({ status: "downloading", percent: 0, error: null });
+    await autoUpdater.downloadUpdate();
+  });
+
+  ipcMain.handle("updater:quit-and-install", () => {
+    if (!autoUpdater || !canAutoInstall) return;
+    isQuitting = true;
+    // Always terminate embedded Next.js server first so NSIS never hits a locked file
+    killServerProcess();
+    autoUpdater.quitAndInstall(false, true);
+  });
 }
 
 function createMainWindow(baseUrl, iconPath) {
@@ -331,6 +523,10 @@ if (!gotSingleLock) {
     const storageRoot = resolveStorageRoot();
     const iconPath = getAppIconPath();
 
+    applyUpdaterPrefs(readSavedUpdatePrefs(path.join(storageRoot, "data")));
+    setupAutoUpdaterEvents();
+    registerIpcHandlers();
+
     mainWindow = createMainWindow("", iconPath);
     if (!SMOKE_TEST) {
       await mainWindow.loadURL(buildLoadingDataUrl());
@@ -369,29 +565,55 @@ if (!gotSingleLock) {
 
       await mainWindow.loadURL(baseUrl);
 
+      // Auto-check for updates silently 3.5s after launch if enabled & installed via NSIS
+      if (!SMOKE_TEST && canAutoInstall && updatePrefs.autoCheckUpdates) {
+        setTimeout(() => {
+          if (autoUpdater && !isQuitting) {
+            void autoUpdater.checkForUpdates().catch(() => undefined);
+          }
+        }, 3500);
+      }
+
       if (SMOKE_TEST) {
         const rootStatus = await httpGetStatus(`${baseUrl}/`);
         const docsStatus = await httpGetStatus(`${baseUrl}/docs`);
         const statusApi = await httpGetStatus(`${baseUrl}/api/upload/status`);
         const tokenApi = await httpGetStatus(`${baseUrl}/api/discord/token`);
+        const appInfoApi = await httpGetStatus(`${baseUrl}/api/app/info`);
+        const updatesApi = await httpGetStatus(`${baseUrl}/api/app/updates`);
         const pageTitle = await mainWindow.webContents.executeJavaScript(
           "document.title",
         );
+        const exeDir = path.dirname(process.execPath);
+        const localesDir = path.join(exeDir, "locales");
+        const localesCount = fs.existsSync(localesDir)
+          ? fs.readdirSync(localesDir).length
+          : 0;
         const report = {
           ok:
             rootStatus === 200 &&
             docsStatus === 200 &&
             statusApi === 200 &&
-            tokenApi === 200,
+            tokenApi === 200 &&
+            appInfoApi === 200 &&
+            updatesApi === 200 &&
+            updaterLoaded,
           baseUrl,
           storageRoot,
+          updaterLoaded,
+          canAutoInstall,
+          localesCount,
           rootStatus,
           docsStatus,
           statusApi,
           tokenApi,
+          appInfoApi,
+          updatesApi,
           pageTitle,
           dataDirExists: fs.existsSync(path.join(storageRoot, "data")),
           logsDirExists: fs.existsSync(path.join(storageRoot, "logs")),
+          exeDirHasDataClutter: fs.existsSync(path.join(exeDir, "data")),
+          exeDirHasLogsClutter: fs.existsSync(path.join(exeDir, "logs")),
         };
         if (process.env.ELECTRON_SMOKE_REPORT) {
           fs.writeFileSync(
