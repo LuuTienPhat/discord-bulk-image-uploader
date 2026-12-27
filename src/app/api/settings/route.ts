@@ -47,7 +47,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: "Thiếu tham số recentFolder hoặc allRecent=true." },
+      { error: "Missing recentFolder or allRecent=true query parameter." },
       { status: 400 },
     );
   } catch (err) {

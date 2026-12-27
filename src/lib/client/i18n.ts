@@ -67,8 +67,6 @@ export const MESSAGES = {
     settingsDrawerCloseAria: "Đóng bảng cài đặt",
     settingsSectionUpdatesTitle: "Cập nhật ứng dụng",
     settingsCurrentVersionLabel: "Phiên bản hiện tại:",
-    settingsRuntimeInstalled: "Desktop (Auto-Update)",
-    settingsRuntimePortableOrWeb: "Portable / Web",
     settingsUpdateModeLabel: "Chế độ cập nhật",
     settingsUpdateModeAskTitle: "Hỏi trước khi tải (Mặc định)",
     settingsUpdateModeAskDesc:
@@ -101,6 +99,18 @@ export const MESSAGES = {
     settingsStorageDesc:
       "Cài đặt, lịch sử chạy, Bot Token và nhật ký được lưu gọn tại thư mục dữ liệu ứng dụng (không tạo thư mục rác cạnh file chạy).",
     settingsOpenStorageButton: "Mở thư mục dữ liệu",
+    settingsSectionSafetyTitle: "Chế độ chạy thử & Đếm ngược an toàn",
+    settingsDryRunLabel: "Chế độ Dry-Run (Chạy thử an toàn)",
+    settingsDryRunDesc:
+      "Mô phỏng toàn bộ quá trình upload mà không gửi ảnh thật lên Discord và không di chuyển file gốc.",
+    settingsDryRunLockedNote:
+      "Đang khóa bật bởi biến môi trường DISCORD_MOCK_MODE=true.",
+    settingsPowerCountdownLabel: "Đếm ngược an toàn (giây, tối thiểu 10s)",
+    settingsPowerCountdownDesc:
+      "Thời gian chờ kèm nút Hủy trước khi thực thi Sleep / Hibernate / Shutdown sau khi upload xong.",
+    settingsPowerCountdownResetButton: "Mặc định (60s)",
+    settingsPowerCountdownResetTitle:
+      "Khôi phục thời gian đếm ngược an toàn về mặc định 60 giây",
     backToDashboard: "Quay lại Dashboard",
     backToTopAria: "Cuộn lên đầu trang",
     backToTopTitle: "Lên đầu trang",
@@ -172,7 +182,7 @@ export const MESSAGES = {
     powerActionHibernate: "Ngủ đông (Hibernate)",
     powerActionShutdown: "Tắt máy (Shutdown)",
     powerActionHint:
-      "Đếm ngược an toàn 60s kèm nút Hủy. Không kích hoạt khi bấm Dừng hoặc ở chế độ Dry-Run.",
+      "Đếm ngược an toàn {seconds}s kèm nút Hủy. Có thể thay đổi ngay cả khi đang upload; không kích hoạt khi bấm Dừng.",
     powerBannerCountdown: "Chuẩn bị {action} sau {seconds}s",
     powerBannerDryRunTag: "(Dry-Run — chỉ mô phỏng)",
     powerBannerCancelButton: "Hủy ngay",
@@ -213,6 +223,9 @@ export const MESSAGES = {
     batchWord: "Batch",
     channelWord: "Kênh",
     countdownRemaining: "còn",
+    waitRateLimitLabel: "Discord Rate Limit — đang chờ giới hạn tốc độ",
+    waitRetryLabel: "Đang chờ thử lại batch bị lỗi",
+    waitDelayLabel: "Nghỉ giữa các batch để tránh Rate Limit",
     kpiUploadedTitle: "Đã gửi thành công",
     kpiUploadedSub: "Trong uploaded/:",
     kpiRemainingTitle: "Còn lại / Chờ gửi",
@@ -305,6 +318,17 @@ export const MESSAGES = {
     historyLogCopyButton: "Sao chép",
     historyLogCopiedButton: "Đã sao chép",
     historyLogCloseAria: "Đóng hộp thoại xem log",
+
+    // UI Fallback Error Messages
+    errVerifyBotToken: "Không thể xác minh Bot Token.",
+    errSaveBotToken: "Lỗi khi lưu Discord Bot Token.",
+    errClearBotToken: "Không thể xóa Token đã lưu.",
+    errLoadChannels: "Không thể tải danh sách kênh Discord.",
+    errConnectServer: "Không thể kết nối tới máy chủ ứng dụng.",
+    errScanFolder: "Không thể quét thư mục ảnh.",
+    errVerifyChannel: "Không thể xác minh Channel ID.",
+    errStartUpload: "Không thể bắt đầu phiên upload.",
+    errControlUpload: "Không thể thực hiện lệnh điều khiển.",
   },
   en: {
     // Header & Document Titles
@@ -365,8 +389,6 @@ export const MESSAGES = {
     settingsDrawerCloseAria: "Close settings panel",
     settingsSectionUpdatesTitle: "App Updates",
     settingsCurrentVersionLabel: "Current version:",
-    settingsRuntimeInstalled: "Desktop (Auto-Update)",
-    settingsRuntimePortableOrWeb: "Portable / Web",
     settingsUpdateModeLabel: "Update mode",
     settingsUpdateModeAskTitle: "Ask before downloading (Default)",
     settingsUpdateModeAskDesc:
@@ -399,6 +421,18 @@ export const MESSAGES = {
     settingsStorageDesc:
       "Settings, run history, Bot Token, and logs are stored cleanly inside the app data folder (no clutter next to the executable).",
     settingsOpenStorageButton: "Open data folder",
+    settingsSectionSafetyTitle: "Dry-Run & Safety Countdown",
+    settingsDryRunLabel: "Dry-Run Mode (Safe Simulation)",
+    settingsDryRunDesc:
+      "Simulates the entire upload pipeline without posting to Discord or moving local files.",
+    settingsDryRunLockedNote:
+      "Locked on by environment variable DISCORD_MOCK_MODE=true.",
+    settingsPowerCountdownLabel: "Safety countdown (seconds, min 10s)",
+    settingsPowerCountdownDesc:
+      "Cancellable countdown before running Sleep / Hibernate / Shutdown after upload finishes.",
+    settingsPowerCountdownResetButton: "Reset (60s)",
+    settingsPowerCountdownResetTitle:
+      "Reset safety countdown back to default 60 seconds",
     backToDashboard: "Back to Dashboard",
     backToTopAria: "Back to top",
     backToTopTitle: "Back to top",
@@ -470,7 +504,7 @@ export const MESSAGES = {
     powerActionHibernate: "Hibernate",
     powerActionShutdown: "Shut down PC",
     powerActionHint:
-      "Includes a safe 60s cancellable countdown. Never executes on Stop or in Dry-Run mode.",
+      "Includes a safe {seconds}s cancellable countdown. Can be changed while uploading; never executes on Stop.",
     powerBannerCountdown: "Scheduled {action} in {seconds}s",
     powerBannerDryRunTag: "(Dry-Run — simulation only)",
     powerBannerCancelButton: "Cancel now",
@@ -511,6 +545,9 @@ export const MESSAGES = {
     batchWord: "Batch",
     channelWord: "Channel",
     countdownRemaining: "left",
+    waitRateLimitLabel: "Discord Rate Limit — cooling down",
+    waitRetryLabel: "Waiting before retrying failed batch",
+    waitDelayLabel: "Cooling down between batches",
     kpiUploadedTitle: "Uploaded",
     kpiUploadedSub: "In uploaded/:",
     kpiRemainingTitle: "Remaining / Pending",
@@ -603,6 +640,17 @@ export const MESSAGES = {
     historyLogCopyButton: "Copy",
     historyLogCopiedButton: "Copied",
     historyLogCloseAria: "Close log viewer",
+
+    // UI Fallback Error Messages
+    errVerifyBotToken: "Unable to verify Bot Token.",
+    errSaveBotToken: "Failed to save Discord Bot Token.",
+    errClearBotToken: "Unable to remove saved token.",
+    errLoadChannels: "Unable to load Discord channels.",
+    errConnectServer: "Unable to connect to local server.",
+    errScanFolder: "Unable to scan image folder.",
+    errVerifyChannel: "Unable to verify Channel ID.",
+    errStartUpload: "Unable to start upload session.",
+    errControlUpload: "Control command failed.",
   },
 } as const;
 

@@ -41,6 +41,7 @@ import { AppFooter } from "@/components/AppFooter";
 import { BackToTopButton } from "@/components/BackToTopButton";
 import {
   CATEGORY_ALL,
+  CATEGORY_UNCATEGORIZED,
   ChannelSelectionMode,
   ConfigSidebar,
 } from "@/components/ConfigSidebar";
@@ -65,7 +66,7 @@ const PREVIEW_COLLAPSED_STORAGE_KEY = "discord-uploader-preview-collapsed";
 
 const INITIAL_UPDATE_STATE: AppUpdateState = {
   status: "idle",
-  currentVersion: "1.1.0",
+  currentVersion: "1.2.0",
   latestVersion: null,
   releaseUrl: null,
   percent: 0,
@@ -123,6 +124,7 @@ export function DashboardClient() {
       .then(async () => {
         await fetch("/api/settings", {
           method: "PUT",
+          keepalive: true,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(partial),
         });
@@ -130,10 +132,19 @@ export function DashboardClient() {
       .catch(() => undefined);
   }, []);
 
-  // Sync browser tab / Electron window title dynamically when language changes
+  // Sync browser tab & Electron native window title dynamically when language changes
   useEffect(() => {
-    document.title = t.appPageTitle;
+    const syncTitle = () => {
+      document.title = t.appPageTitle;
+      window.desktopApp?.setTitle?.(t.appPageTitle);
+    };
+    syncTitle();
+    const rafId = window.requestAnimationFrame(syncTitle);
+    return () => window.cancelAnimationFrame(rafId);
   }, [t.appPageTitle]);
+
+  const tRef = useRef(t);
+  tRef.current = t;
 
   useEffect(() => {
     try {
@@ -284,6 +295,9 @@ export function DashboardClient() {
   const [logAutoScroll, setLogAutoScroll] = useState<boolean>(
     DEFAULT_APP_SETTINGS.logAutoScroll,
   );
+  const [powerCountdownSeconds, setPowerCountdownSeconds] = useState<number>(
+    DEFAULT_APP_SETTINGS.powerCountdownSeconds,
+  );
   // Always defaults to "none" on mount for safety (never accidentally shuts down PC on reload)
   const [postUploadAction, setPostUploadAction] =
     useState<PostUploadAction>("none");
@@ -305,6 +319,7 @@ export function DashboardClient() {
   folderPathRef.current = folderPath;
   const userEditedFolderRef = useRef(false);
   const scanRequestIdRef = useRef(0);
+  const channelsRequestIdRef = useRef(0);
 
   // Monotonic snapshot merge: prevents slower HTTP responses from ever clobbering newer SSE updates
   const applySnapshot = useCallback((next: UploadJobSnapshot) => {
@@ -339,12 +354,17 @@ export function DashboardClient() {
   }, []);
 
   const loadChannels = useCallback(
-    async (guildId: string, useDryRun: boolean) => {
-      // Always clear channel selection & reset category filter when guild changes/refreshes
+    async (
+      guildId: string,
+      useDryRun: boolean,
+      preserveCategoryId?: string,
+    ) => {
+      const requestId = ++channelsRequestIdRef.current;
+      // Always clear channel selection so user explicitly chooses the target channel
       setDropdownChannelId("");
       setDropdownChannelName("");
-      setDropdownCategoryId(CATEGORY_ALL);
       if (!guildId) {
+        setDropdownCategoryId(CATEGORY_ALL);
         setCategories([]);
         setChannels([]);
         return;
@@ -357,26 +377,48 @@ export function DashboardClient() {
           { cache: "no-store" },
         );
         const json = await res.json();
+        if (requestId !== channelsRequestIdRef.current) return;
         if (!res.ok) {
-          throw new Error(json.error || "Không thể tải danh sách kênh.");
+          throw new Error(json.error || tRef.current.errLoadChannels);
         }
-        setCategories((json.categories ?? []) as DiscordCategory[]);
-        setChannels((json.channels ?? []) as DiscordChannel[]);
+        const loadedCategories = (json.categories ?? []) as DiscordCategory[];
+        const loadedChannels = (json.channels ?? []) as DiscordChannel[];
+        setCategories(loadedCategories);
+        setChannels(loadedChannels);
+
+        // Restore saved/preserved category if still valid for this server; else fall back to All
+        const hasUncat = loadedChannels.some((ch) => !ch.parentId);
+        const catValid =
+          preserveCategoryId === CATEGORY_ALL ||
+          (preserveCategoryId === CATEGORY_UNCATEGORIZED && hasUncat) ||
+          (Boolean(preserveCategoryId) &&
+            loadedCategories.some((c) => c.id === preserveCategoryId));
+        setDropdownCategoryId(
+          catValid && preserveCategoryId ? preserveCategoryId : CATEGORY_ALL,
+        );
       } catch (err) {
+        if (requestId !== channelsRequestIdRef.current) return;
         setCategories([]);
         setChannels([]);
+        setDropdownCategoryId(CATEGORY_ALL);
         setDropdownError(
-          err instanceof Error ? err.message : "Lỗi tải danh sách kênh.",
+          err instanceof Error ? err.message : tRef.current.errLoadChannels,
         );
       } finally {
-        setLoadingChannels(false);
+        if (requestId === channelsRequestIdRef.current) {
+          setLoadingChannels(false);
+        }
       }
     },
     [],
   );
 
   const loadDiscordInfo = useCallback(
-    async (useDryRun: boolean, preserveGuildId?: string) => {
+    async (
+      useDryRun: boolean,
+      preserveGuildId?: string,
+      preserveCategoryId?: string,
+    ) => {
       setCheckingBot(true);
       setDropdownError(null);
       try {
@@ -410,10 +452,18 @@ export function DashboardClient() {
                 : undefined;
               if (keptGuild) {
                 setDropdownGuildId(keptGuild.id);
-                await loadChannels(keptGuild.id, effectiveDryRun);
+                await loadChannels(
+                  keptGuild.id,
+                  effectiveDryRun,
+                  preserveCategoryId,
+                );
               } else if (guildList.length === 1) {
                 setDropdownGuildId(guildList[0].id);
-                await loadChannels(guildList[0].id, effectiveDryRun);
+                await loadChannels(
+                  guildList[0].id,
+                  effectiveDryRun,
+                  preserveCategoryId,
+                );
               } else {
                 setDropdownGuildId("");
                 setDropdownCategoryId(CATEGORY_ALL);
@@ -440,7 +490,8 @@ export function DashboardClient() {
           connected: false,
           mockMode: useDryRun,
           hasToken: false,
-          error: err instanceof Error ? err.message : "Lỗi kết nối server.",
+          error:
+            err instanceof Error ? err.message : tRef.current.errConnectServer,
         });
       } finally {
         setCheckingBot(false);
@@ -452,7 +503,11 @@ export function DashboardClient() {
   const handleRefreshChannels = async () => {
     setRefreshingChannels(true);
     try {
-      await loadDiscordInfo(dryRun || globalMockMode, dropdownGuildId);
+      await loadDiscordInfo(
+        dryRun || globalMockMode,
+        dropdownGuildId,
+        dropdownCategoryId,
+      );
     } finally {
       setRefreshingChannels(false);
     }
@@ -523,7 +578,7 @@ export function DashboardClient() {
         const json = await res.json();
         if (requestId !== scanRequestIdRef.current) return;
         if (!res.ok) {
-          throw new Error(json.error || "Không thể quét thư mục.");
+          throw new Error(json.error || tRef.current.errScanFolder);
         }
         const pageData = json as FolderScanPage;
         setScanPage(pageData);
@@ -542,7 +597,9 @@ export function DashboardClient() {
         }
       } catch (err) {
         if (requestId !== scanRequestIdRef.current) return;
-        setScanError(err instanceof Error ? err.message : "Lỗi quét thư mục.");
+        setScanError(
+          err instanceof Error ? err.message : tRef.current.errScanFolder,
+        );
         setScanPage(null);
       } finally {
         if (requestId === scanRequestIdRef.current) {
@@ -698,6 +755,14 @@ export function DashboardClient() {
             typeof s.logAutoScroll === "boolean" ? s.logAutoScroll : true,
           );
         }
+        if (!touched.has("powerCountdownSeconds")) {
+          setPowerCountdownSeconds(
+            typeof s.powerCountdownSeconds === "number" &&
+              s.powerCountdownSeconds >= 10
+              ? Math.min(600, Math.round(s.powerCountdownSeconds))
+              : DEFAULT_APP_SETTINGS.powerCountdownSeconds,
+          );
+        }
 
         const folderInputFocused =
           typeof document !== "undefined" &&
@@ -758,7 +823,11 @@ export function DashboardClient() {
           }
         }
 
-        await loadDiscordInfo(s.dryRun);
+        await loadDiscordInfo(
+          s.dryRun,
+          touched.has("lastGuildId") ? undefined : s.lastGuildId,
+          touched.has("lastCategoryId") ? undefined : s.lastCategoryId,
+        );
         await loadHistory();
 
         if (s.lastFolderPath && !userEditedFolderRef.current) {
@@ -928,6 +997,16 @@ export function DashboardClient() {
     updateState.status === "downloading" ||
     updateState.status === "downloaded";
 
+  // Keep postUploadAction selector synchronized when reloading onto an active running/paused job
+  useEffect(() => {
+    if (
+      (snapshot.status === "running" || snapshot.status === "paused") &&
+      snapshot.config?.postUploadAction
+    ) {
+      setPostUploadAction(snapshot.config.postUploadAction);
+    }
+  }, [snapshot.status, snapshot.config?.postUploadAction]);
+
   // Auto-refresh history & gallery when job finishes
   useEffect(() => {
     const prev = prevJobStatusRef.current;
@@ -1043,13 +1122,58 @@ export function DashboardClient() {
     persistSettings({ logAutoScroll: next });
   };
 
+  const syncLivePowerAction = async (
+    nextAction: PostUploadAction,
+    nextCountdown: number,
+  ) => {
+    if (snapshot.status !== "running" && snapshot.status !== "paused") return;
+    try {
+      const res = await fetch("/api/upload/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set-post-upload-action",
+          postUploadAction: nextAction,
+          powerCountdownSeconds: nextCountdown,
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.snapshot) {
+          applySnapshot(json.snapshot as UploadJobSnapshot);
+        }
+      }
+    } catch {
+      // ignore transient errors
+    }
+  };
+
+  const handlePostUploadActionChange = (nextAction: PostUploadAction) => {
+    setPostUploadAction(nextAction);
+    void syncLivePowerAction(nextAction, powerCountdownSeconds);
+  };
+
+  const handlePowerCountdownSecondsChange = (nextSeconds: number) => {
+    const clamped = Math.min(600, Math.max(10, Math.round(nextSeconds)));
+    userTouchedPrefsRef.current.add("powerCountdownSeconds");
+    setPowerCountdownSeconds(clamped);
+    persistSettings({ powerCountdownSeconds: clamped });
+    void syncLivePowerAction(postUploadAction, clamped);
+  };
+
+  const handleResetPowerCountdownSeconds = () => {
+    handlePowerCountdownSecondsChange(
+      DEFAULT_APP_SETTINGS.powerCountdownSeconds,
+    );
+  };
+
   const handleToggleDryRun = async (next: boolean) => {
     userTouchedPrefsRef.current.add("dryRun");
     setDryRun(next);
     setManualVerifiedChannel(null);
     setManualError(null);
     persistSettings({ dryRun: next });
-    await loadDiscordInfo(next);
+    await loadDiscordInfo(next, dropdownGuildId, dropdownCategoryId);
   };
 
   const handleVerifyManualChannel = async (channelId: string) => {
@@ -1070,15 +1194,13 @@ export function DashboardClient() {
       );
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "Không tìm thấy kênh Discord.");
+        throw new Error(json.error || t.errVerifyChannel);
       }
       const ch = json.channel as DiscordChannel;
       setManualVerifiedChannel(ch);
     } catch (err) {
       setManualVerifiedChannel(null);
-      setManualError(
-        err instanceof Error ? err.message : "Lỗi xác minh Channel ID.",
-      );
+      setManualError(err instanceof Error ? err.message : t.errVerifyChannel);
     } finally {
       setVerifyingChannel(false);
     }
@@ -1180,12 +1302,13 @@ export function DashboardClient() {
           maxBatchPayloadMb,
           moveToUploaded,
           postUploadAction,
+          powerCountdownSeconds,
           dryRun: dryRun || globalMockMode,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        const errMsg = json.error || "Không thể bắt đầu upload.";
+        const errMsg = json.error || t.errStartUpload;
         if (channelMode === "manual") {
           setManualVerifiedChannel(null);
           setManualError(errMsg);
@@ -1198,9 +1321,7 @@ export function DashboardClient() {
         applySnapshot(json.snapshot as UploadJobSnapshot);
       }
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Lỗi khởi động phiên upload.",
-      );
+      setActionError(err instanceof Error ? err.message : t.errStartUpload);
     } finally {
       setSubmittingAction(false);
     }
@@ -1224,15 +1345,13 @@ export function DashboardClient() {
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "Lệnh điều khiển thất bại.");
+        throw new Error(json.error || t.errControlUpload);
       }
       if (json.snapshot) {
         applySnapshot(json.snapshot as UploadJobSnapshot);
       }
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Lỗi điều khiển tiến trình.",
-      );
+      setActionError(err instanceof Error ? err.message : t.errControlUpload);
     } finally {
       setSubmittingAction(false);
     }
@@ -1252,8 +1371,13 @@ export function DashboardClient() {
         isJobActive={isJobActive}
         sseConnected={sseConnected}
         hasUpdateNotification={hasUpdateNotification}
-        onToggleDryRun={(next) => void handleToggleDryRun(next)}
-        onRefreshBot={() => void loadDiscordInfo(dryRun || globalMockMode)}
+        onRefreshBot={() =>
+          void loadDiscordInfo(
+            dryRun || globalMockMode,
+            dropdownGuildId,
+            dropdownCategoryId,
+          )
+        }
         onOpenTokenModal={() => {
           setTokenModalOrigin("header");
           setTokenModalOpen(true);
@@ -1329,18 +1453,27 @@ export function DashboardClient() {
             dropdownChannelId={dropdownChannelId}
             dropdownError={dropdownError}
             onSelectDropdownGuild={(guildId) => {
+              userTouchedPrefsRef.current.add("lastGuildId");
+              userTouchedPrefsRef.current.add("lastCategoryId");
               setDropdownGuildId(guildId);
+              setDropdownCategoryId(CATEGORY_ALL);
               setDropdownError(null);
               setActionError(null);
-              void loadChannels(guildId, dryRun || globalMockMode);
+              persistSettings({
+                lastGuildId: guildId,
+                lastCategoryId: CATEGORY_ALL,
+              });
+              void loadChannels(guildId, dryRun || globalMockMode, CATEGORY_ALL);
             }}
             onSelectDropdownCategory={(catId) => {
+              userTouchedPrefsRef.current.add("lastCategoryId");
               setDropdownCategoryId(catId);
               // Clear channel selection when changing category so user never uploads to a hidden channel
               setDropdownChannelId("");
               setDropdownChannelName("");
               setDropdownError(null);
               setActionError(null);
+              persistSettings({ lastCategoryId: catId });
             }}
             onSelectDropdownChannel={(id, name) => {
               setDropdownChannelId(id);
@@ -1371,7 +1504,8 @@ export function DashboardClient() {
             onResetBatchParams={handleResetBatchParams}
             moveToUploaded={moveToUploaded}
             postUploadAction={postUploadAction}
-            onPostUploadActionChange={setPostUploadAction}
+            powerCountdownSeconds={powerCountdownSeconds}
+            onPostUploadActionChange={handlePostUploadActionChange}
             dryRun={dryRun || globalMockMode}
             onUpdateConfigField={handleUpdateConfigField}
             snapshot={snapshot}
@@ -1584,6 +1718,12 @@ export function DashboardClient() {
         onCheckUpdates={() => void handleCheckUpdates()}
         onDownloadUpdate={() => void handleDownloadUpdate()}
         onInstallUpdate={() => void handleInstallUpdate()}
+        dryRun={dryRun}
+        globalMockMode={globalMockMode}
+        onToggleDryRun={(next) => void handleToggleDryRun(next)}
+        powerCountdownSeconds={powerCountdownSeconds}
+        onPowerCountdownSecondsChange={handlePowerCountdownSecondsChange}
+        onResetPowerCountdownSeconds={handleResetPowerCountdownSeconds}
         tokenSource={tokenSource}
         isJobActive={isJobActive}
         onOpenTokenModal={() => {

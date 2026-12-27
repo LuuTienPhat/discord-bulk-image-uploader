@@ -63,6 +63,7 @@ export function DocsClient() {
 
   useEffect(() => {
     document.title = t.docsPageTitle;
+    window.desktopApp?.setTitle?.(t.docsPageTitle);
   }, [t.docsPageTitle]);
 
   const handleToggleLocale = () => {

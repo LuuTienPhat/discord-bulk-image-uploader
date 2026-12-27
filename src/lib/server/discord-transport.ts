@@ -38,7 +38,7 @@ export class DiscordRateLimitError extends Error {
   constructor(retryAfterMs: number, isGlobal: boolean, message?: string) {
     super(
       message ??
-        `Discord rate limit (${isGlobal ? "global" : "route"}): chờ ${Math.ceil(retryAfterMs / 1000)}s`,
+        `Discord rate limit (${isGlobal ? "global" : "route"}): waiting ${Math.ceil(retryAfterMs / 1000)}s`,
     );
     this.name = "DiscordRateLimitError";
     this.retryAfterMs = retryAfterMs;
@@ -157,7 +157,7 @@ export class DiscordRestClient implements DiscordTransport {
 
     throw new DiscordApiError(
       res.status,
-      `Discord API lỗi (${res.status}${code ? ` / code ${code}` : ""}): ${detail}`,
+      `Discord API error (${res.status}${code ? ` / code ${code}` : ""}): ${detail}`,
       retryable,
       code,
     );
@@ -170,7 +170,7 @@ export class DiscordRestClient implements DiscordTransport {
         mockMode: false,
         hasToken: false,
         error:
-          "Chưa cấu hình Discord Bot Token. Hãy mở Cài đặt (⚙️) → Cài đặt / Đổi Token để cấu hình.",
+          "Discord Bot Token is not configured. Open Settings -> Configure / Change Token.",
       };
     }
 
@@ -204,7 +204,7 @@ export class DiscordRestClient implements DiscordTransport {
         mockMode: false,
         hasToken: true,
         error:
-          err instanceof Error ? err.message : "Không thể kết nối tới Discord.",
+          err instanceof Error ? err.message : "Unable to connect to Discord.",
       };
     }
   }
@@ -352,7 +352,7 @@ export class DiscordRestClient implements DiscordTransport {
     if (!DISCORD_SNOWFLAKE_REGEX.test(trimmed)) {
       throw new DiscordApiError(
         400,
-        `Channel ID không hợp lệ: "${trimmed}". Channel ID trên Discord chỉ gồm 15–22 chữ số.`,
+        `Invalid Channel ID: "${trimmed}". Discord Channel IDs consist of 15-22 digits.`,
         false,
       );
     }
@@ -370,7 +370,7 @@ export class DiscordRestClient implements DiscordTransport {
     if (!isSendableTextChannel(c.type)) {
       throw new DiscordApiError(
         400,
-        `Kênh #${c.name ?? c.id} không hỗ trợ gửi ảnh (chỉ hỗ trợ kênh văn bản hoặc thread).`,
+        `Channel #${c.name ?? c.id} does not support image uploads (only text channels and threads are supported).`,
         false,
       );
     }
@@ -436,14 +436,14 @@ export class DiscordRestClient implements DiscordTransport {
 }
 
 const MOCK_GUILDS: DiscordGuild[] = [
-  { id: "mock-guild-1", name: "Server Lưu Trữ Ảnh (Dry-Run)", iconUrl: null },
-  { id: "mock-guild-2", name: "Kênh Kiểm Thử Nội Bộ (Dry-Run)", iconUrl: null },
+  { id: "mock-guild-1", name: "Image Archive Server (Dry-Run)", iconUrl: null },
+  { id: "mock-guild-2", name: "Internal Sandbox Server (Dry-Run)", iconUrl: null },
 ];
 
 const MOCK_CATEGORIES: Record<string, DiscordCategory[]> = {
   "mock-guild-1": [
-    { id: "mock-cat-1", name: "Kho Lưu Trữ", position: 0 },
-    { id: "mock-cat-2", name: "Kênh Chuyên Đề", position: 1 },
+    { id: "mock-cat-1", name: "Image Archive", position: 0 },
+    { id: "mock-cat-2", name: "Topic Channels", position: 1 },
   ],
   "mock-guild-2": [
     { id: "mock-cat-3", name: "Sandbox", position: 0 },
@@ -515,7 +515,7 @@ export class MockDiscordClient implements DiscordTransport {
       hasToken: true,
       id: "mock-bot-001",
       username: "BulkUploaderBot",
-      globalName: "Bulk Uploader (Chế độ Dry-Run)",
+      globalName: "Bulk Uploader (Dry-Run)",
       avatarUrl: null,
     };
   }
@@ -546,14 +546,14 @@ export class MockDiscordClient implements DiscordTransport {
     if (trimmed === "mock-voice-999") {
       throw new DiscordApiError(
         400,
-        "Kênh thoại không hỗ trợ gửi ảnh (chỉ hỗ trợ kênh văn bản).",
+        "Voice channels do not support image uploads (only text channels and threads are supported).",
         false,
       );
     }
 
     throw new DiscordApiError(
       404,
-      `Không tìm thấy kênh Discord với Channel ID "${trimmed}". Vui lòng kiểm tra lại ID hoặc quyền của Bot.`,
+      `Discord channel not found for Channel ID "${trimmed}". Please verify the ID or Bot permissions.`,
       false,
       10003,
     );
@@ -569,7 +569,7 @@ export class MockDiscordClient implements DiscordTransport {
       const timer = setTimeout(resolve, this.latencyMs);
       const onAbort = () => {
         clearTimeout(timer);
-        reject(new Error("Đã hủy yêu cầu upload."));
+        reject(new Error("Upload request aborted."));
       };
       if (signal?.aborted) {
         onAbort();
@@ -585,7 +585,7 @@ export class MockDiscordClient implements DiscordTransport {
     ) {
       throw new DiscordApiError(
         503,
-        `Lỗi mô phỏng mạng tạm thời tại Batch #${batchNumber} (${files.length} ảnh)`,
+        `Simulated transient network error on Batch #${batchNumber} (${files.length} images)`,
         true,
       );
     }

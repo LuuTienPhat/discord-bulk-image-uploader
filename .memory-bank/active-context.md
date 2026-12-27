@@ -1,15 +1,16 @@
 # Active Context
 
-- **Current Phase:** Round 8 (`v1.1.0`) Complete — Full `%APPDATA%` Settings Persistence, Collapsible Batch Settings, Saved-Only Bot Token UX, Docs Highlight & Back-to-Top, Dynamic VI/EN Title.
-- **Latest Changes (Round 8 — `v1.1.0`):**
-  - **Full Persistence Across Electron Restarts:** Persisted `locale`, `theme`, `galleryPageSize`, `galleryDensity`, `previewCollapsed`, `batchParamsExpanded`, `historyPageSize`, `logAutoScroll`, and all Section 3 numeric/checkbox configs into `%APPDATA%\Discord Bulk Image Uploader\data\settings.json` via serialized `PUT /api/settings`, plus preferred fixed port `47832` in `electron/main.cjs`.
-  - **Collapsible Batch Settings & 100 MB Batch Limit:** Wrapped Section 3's 6 numeric inputs in a collapsible dropdown (default closed, persisted) with a `Reset defaults` button and bumped default `maxBatchPayloadMb` to `100 MB`.
-  - **Saved-Only Bot Token UX:** Completely removed `.env.local` / `DISCORD_BOT_TOKEN` fallback; `BotTokenModal` hides input & Save button when a token is saved, prompts inline confirmation before deleting, and returns to `SettingsDrawer` when opened from Settings.
-  - **Header, Docs & Settings Polish:** Removed `"Localhost Only"` badge, removed `"Local"` from app title with dynamic VI/EN `document.title`, removed duplicate bottom per-page selector in Gallery, added `BackToTopButton` + search highlight (`text-highlight.ts`) + item-level filtering in Docs Side Panel, and simplified Settings update mode copy (`Tự động tải dưới nền`).
+- **Current Phase:** Round 9 (`v1.2.0`) Complete — Silent One-Click Auto-Update, Maximized/Persisted Window, Live Post-Upload Power Action + Configurable Countdown, Dry-Run in Settings, English Error/Log Cleanup & Bilingual README.
+- **Latest Changes (Round 9 — `v1.2.0`):**
+  - **Silent Overwrite Auto-Update:** `oneClick: true` NSIS + `autoUpdater.quitAndInstall(true, true)` (no installer wizard during updates); hid `update-status-box` while `checking`; removed `"Desktop (Auto-Update)"` pill.
+  - **Live Power Actions & Safety Settings:** `post-upload-action-select` remains editable while uploading (`set-post-upload-action` API); moved Dry-Run toggle into `SettingsDrawer` (keeping amber reminder banner only when ON); added `powerCountdownSeconds` setting (`min 10s`, `default 60s`, Reset button) with `commitNumericBlur` clamping typed values below `min` strictly to `min`.
+  - **Server + Category Persistence & Reliable Save:** Persisted `lastGuildId` & `lastCategoryId` (Channel stays explicit), added `keepalive: true` on `PUT /api/settings` and `channelsRequestIdRef` guard.
+  - **Maximized Responsive Window & Native English Title Fix:** Added `electron/window-state.cjs` (maximized default, DPI-scaled restore bounds, multi-monitor safe `window-state.json`); removed static `metadata.title` so Next.js 15 `<MetadataTree>` never overwrites English titles, plus `app:set-title` IPC & `locale`-aware Electron startup splash/title.
+  - **Zero Hardcoded Vietnamese & Bilingual README:** Converted all backend errors/logs to clean English, localized all UI fallbacks & wait-countdown strips, and authored `README.md` (EN) + `README.vi.md` (VI) with `docs/images/` screenshots.
 - **Verified Gates:**
   - `npm.cmd run typecheck` — 0 errors
   - `npm.cmd run lint` — 0 errors / 0 warnings
-  - `npm.cmd test` — 15/15 suites, 81/81 Vitest tests passed
-  - `npm.cmd run test:e2e` — Production build (`/` `30.2 kB`, `/docs` `1.78 kB`) + 8/8 Playwright E2E tests passed on Chrome
+  - `npm.cmd test` — 16/16 suites, 87/87 Vitest tests passed
+  - `npm.cmd run test:e2e` — Production build (`/` `30.9 kB`, `/docs` `1.83 kB`) + 8/8 Playwright E2E tests passed on Chrome
   - Chrome CDP visual audit — 0 console errors, 0 failed requests, 0 horizontal overflow
-  - Electron `v1.1.0` packaging (`Setup.exe` + `.blockmap` + `latest.yml` + `portable.zip`) & real binary smoke test verified
+  - Electron `v1.2.0` packaging (`oneClick: true` `Setup.exe` + `.blockmap` + `latest.yml` + `portable.zip`) & real binary smoke test (VI & EN title check) verified

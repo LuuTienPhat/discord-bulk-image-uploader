@@ -116,7 +116,7 @@ describe("folder-scanner", () => {
       scanLocalFolder(path.join(tempDir, "does-not-exist"), {
         maxFileSizeMb: 10,
       }),
-    ).rejects.toThrow(/không tồn tại|not found|ENOENT/i);
+    ).rejects.toThrow(/does not exist|not found|ENOENT/i);
   });
 
   it("marks inUploadedFolder accurately for root uploaded images (moveToUploaded=false) vs moved uploaded/ images", async () => {

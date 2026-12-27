@@ -185,10 +185,10 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(page.getByTestId("kpi-uploaded")).toHaveText("7");
     await expect(page.getByTestId("kpi-failed")).toHaveText("0");
 
-    // Verify Live Logs tab
+    // Verify Live Logs tab (English log lines)
     await page.getByTestId("tab-logs").click();
     await expect(page.getByTestId("live-log-container")).toContainText(
-      "Hoàn tất phiên upload",
+      "Upload session completed",
     );
 
     // Verify History tab records completed session
@@ -328,9 +328,11 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(page.getByTestId("tab-gallery")).toContainText("Gallery");
     await expect(page.getByTestId("tab-logs")).toContainText("Live Logs");
     await expect(page.getByTestId("tab-history")).toContainText("History");
-    await expect(page.getByTestId("dry-run-toggle")).toContainText(
-      "Dry-Run: ON",
-    );
+    // Dry-Run toggle is inside Settings Drawer, NOT on main Header
+    await expect(page.locator("header").getByTestId("dry-run-toggle")).toHaveCount(0);
+    await page.getByTestId("settings-button").click();
+    await expect(page.getByTestId("dry-run-toggle")).toContainText("Dry-Run: ON");
+    await page.getByTestId("settings-drawer-close").click();
 
     // Toggle Live Log auto-scroll off to verify persistence too
     await page.getByTestId("tab-logs").click();
@@ -496,7 +498,7 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
   test("supports 3-level Server -> Category -> Channel/Thread dropdown with Refresh, closes preview on Stop, and runs cancellable Post-Upload Power Action", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "networkidle" });
 
     // 1. 3-level Dropdown: Server -> Category -> Channel/Thread + Refresh button
     await page.getByTestId("guild-select").selectOption("mock-guild-1");
@@ -507,16 +509,36 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(chanSelect).toHaveValue("");
     await expect(chanSelect.locator("option")).toHaveCount(5); // placeholder + 4 channels/threads
 
-    // Filter by Category "Kho Lưu Trữ" (mock-cat-1) -> shows #kho-anh-chinh + active thread #album-thang-12
-    await catSelect.selectOption("mock-cat-1");
+    // Filter by Category "Image Archive" (mock-cat-1) -> shows #kho-anh-chinh + active thread #album-thang-12
+    await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes("/api/settings") &&
+          res.request().method() === "PUT" &&
+          res.ok(),
+      ),
+      catSelect.selectOption("mock-cat-1"),
+    ]);
     await expect(chanSelect).toHaveValue("");
     await expect(chanSelect.locator("option")).toHaveCount(3); // placeholder + 2 items in mock-cat-1
     await expect(chanSelect).toContainText("album-thang-12");
 
-    // Click Refresh button -> reloads full channel list cleanly & keeps channel unselected
+    // Reloading (even with localStorage cleared) remembers Server & Category while keeping Channel unselected!
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByTestId("guild-select")).toHaveValue("mock-guild-1");
+    await expect(page.getByTestId("category-select")).toHaveValue("mock-cat-1");
+    await expect(page.getByTestId("channel-select")).toHaveValue("");
+
+    // Click Refresh button -> reloads full channel list cleanly & preserves Server + Category while keeping Channel unselected
     await page.getByTestId("refresh-channels-button").click();
-    await expect(catSelect).toHaveValue("__all__");
+    await expect(page.getByTestId("guild-select")).toHaveValue("mock-guild-1");
+    await expect(catSelect).toHaveValue("mock-cat-1");
     await expect(chanSelect).toHaveValue("");
+    await expect(chanSelect.locator("option")).toHaveCount(3);
+
+    // Switch back to all categories to confirm all 4 channels/threads exist
+    await catSelect.selectOption("__all__");
     await expect(chanSelect.locator("option")).toHaveCount(5);
 
     // Select active thread #album-thang-12
@@ -544,10 +566,16 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     // Power action must NOT trigger when user clicked Stop!
     await expect(page.getByTestId("power-action-banner")).toBeHidden();
 
-    // 3. Natural completion with postUploadAction="shutdown" in Dry-Run shows 60s cancellable countdown
-    await page.getByTestId("upload-delay-input").fill("50");
-    await page.getByTestId("post-upload-action-select").selectOption("shutdown");
+    // 3. Changing postUploadAction LIVE WHILE UPLOADING ("none" -> "shutdown") triggers countdown upon natural completion!
+    await page.getByTestId("upload-delay-input").fill("220");
+    await page.getByTestId("post-upload-action-select").selectOption("none");
     await page.getByTestId("start-upload-button").click();
+
+    await expect(page.getByTestId("job-status-badge")).toContainText(
+      "Đang tải lên",
+    );
+    await expect(page.getByTestId("post-upload-action-select")).toBeEnabled();
+    await page.getByTestId("post-upload-action-select").selectOption("shutdown");
 
     await expect(page.getByTestId("job-status-badge")).toContainText("Hoàn tất", {
       timeout: 15_000,
@@ -882,13 +910,13 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await page.getByTestId("view-history-log-button").first().click();
     await expect(page.getByTestId("history-log-modal")).toBeVisible();
     await expect(page.getByTestId("history-log-content")).toContainText(
-      "Batch #1 thành công",
+      "Batch #1 succeeded",
     );
 
     // Filter inside History Log Viewer modal
-    await page.getByTestId("history-log-search").fill("Batch #1 thành công");
+    await page.getByTestId("history-log-search").fill("Batch #1 succeeded");
     await expect(page.getByTestId("history-log-content")).toContainText(
-      "Batch #1 thành công",
+      "Batch #1 succeeded",
     );
     await page.getByTestId("history-log-close-button").click();
     await expect(page.getByTestId("history-log-modal")).toBeHidden();
@@ -1004,14 +1032,20 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
 
     await docsPage.close();
 
-    // 9. Settings Side Panel (gear icon, blurred backdrop, updated friendly copy, 2 update modes persisted, check updates, storage info)
+    // 9. Settings Side Panel (gear icon, blurred backdrop, no Desktop badge, hidden status while checking, Dry-Run & Safety Countdown min 10s + reset)
     await page.getByTestId("settings-button").click();
     await expect(page.getByTestId("settings-drawer")).toBeVisible();
     await expect(page.getByTestId("settings-drawer-backdrop")).toHaveClass(
       /backdrop-blur/,
     );
     await expect(page.getByTestId("settings-current-version")).toContainText(
-      "v1.1.0",
+      "v1.2.0",
+    );
+    await expect(page.getByTestId("settings-drawer")).not.toContainText(
+      "Desktop (Auto-Update)",
+    );
+    await expect(page.getByTestId("settings-drawer")).not.toContainText(
+      "Portable / Web",
     );
     await expect(page.getByTestId("settings-drawer")).toContainText(
       "Tự động tải dưới nền",
@@ -1025,25 +1059,64 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(page.getByTestId("settings-data-dir")).toBeVisible();
     await expect(page.getByTestId("update-mode-ask")).toBeChecked();
 
+    // Safety Countdown config (min 10s, default 60s, Reset default)
+    const countdownInput = page.getByTestId("settings-power-countdown-input");
+    await expect(countdownInput).toHaveValue("60");
+    await countdownInput.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("4");
+    await countdownInput.blur();
+    await expect(countdownInput).toHaveValue("10");
+
+    await countdownInput.fill("25");
+    await countdownInput.blur();
+    await expect(countdownInput).toHaveValue("25");
+
     // Switch to Mode 2 (Auto-download) & toggle autoCheckUpdates, then verify persistence across reload
     await page.getByTestId("update-mode-auto").check();
     await page.getByTestId("auto-check-updates-checkbox").uncheck();
 
-    // Click Check for Updates -> displays clean status box in mock mode
+    // Delay /api/app/updates briefly so we prove update-status-box is HIDDEN while status === "checking"!
+    await page.route("**/api/app/updates", async (route) => {
+      await new Promise((r) => setTimeout(r, 350));
+      await route.continue();
+    });
     await page.getByTestId("check-updates-button").click();
-    await expect(page.getByTestId("update-status-box")).toBeVisible();
+    await expect(page.getByTestId("update-status-box")).toBeHidden();
+    await expect(page.getByTestId("update-status-box")).toBeVisible({
+      timeout: 5000,
+    });
     await expect(page.getByTestId("update-status-box")).toContainText(
       "phiên bản mới nhất",
     );
+    // Re-checking hides the previous green box immediately while checking!
+    await page.getByTestId("check-updates-button").click();
+    await expect(page.getByTestId("update-status-box")).toBeHidden();
+    await expect(page.getByTestId("update-status-box")).toBeVisible({
+      timeout: 5000,
+    });
+    await page.unroute("**/api/app/updates");
 
     await page.getByTestId("settings-drawer-close").click();
     await expect(page.getByTestId("settings-drawer")).toBeHidden();
 
-    // Reload and confirm update preferences persisted in settings.json
+    // Reload (even with localStorage cleared) and confirm update preferences + countdown persisted in settings.json
+    await page.waitForTimeout(200);
+    await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "networkidle" });
     await page.getByTestId("settings-button").click();
     await expect(page.getByTestId("update-mode-auto")).toBeChecked();
     await expect(page.getByTestId("auto-check-updates-checkbox")).not.toBeChecked();
+    await expect(
+      page.getByTestId("settings-power-countdown-input"),
+    ).toHaveValue("25");
+
+    // Click Reset default on safety countdown -> returns to 60s
+    await page.getByTestId("settings-reset-power-countdown").click();
+    await expect(
+      page.getByTestId("settings-power-countdown-input"),
+    ).toHaveValue("60");
+
     // Restore default Mode 1 & autoCheck=true
     await page.getByTestId("update-mode-ask").check();
     await page.getByTestId("auto-check-updates-checkbox").check();

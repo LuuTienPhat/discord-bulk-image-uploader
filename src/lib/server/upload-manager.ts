@@ -287,7 +287,7 @@ export class UploadManager {
       this.snapshot.status === "paused" ||
       this.snapshot.status === "stopping"
     ) {
-      throw new Error("Đang có một tiến trình upload hoạt động.");
+      throw new Error("An upload session is already in progress.");
     }
 
     const postUploadAction: PostUploadAction =
@@ -318,7 +318,7 @@ export class UploadManager {
     if (!config.channelId) {
       throw new DiscordApiError(
         400,
-        "Vui lòng chọn kênh Discord hoặc nhập Channel ID.",
+        "Please select a Discord channel or enter a Channel ID.",
         false,
       );
     }
@@ -329,7 +329,7 @@ export class UploadManager {
     if (!isSendableTextChannel(verifiedChannel.type)) {
       throw new DiscordApiError(
         400,
-        `Kênh #${verifiedChannel.name} không hỗ trợ gửi ảnh (chỉ hỗ trợ kênh văn bản hoặc thread).`,
+        `Channel #${verifiedChannel.name} does not support image uploads (only text channels and threads are supported).`,
         false,
       );
     }
@@ -425,13 +425,13 @@ export class UploadManager {
 
     await this.log(
       "info",
-      `Bắt đầu phiên upload (${config.dryRun ? "CHẾ ĐỘ DRY-RUN" : "CHẾ ĐỘ THẬT"}) — Thư mục: ${scan.folderName} | ${eligibleFiles.length} ảnh hợp lệ (${batches.length} batch), ${oversizedItems.length} ảnh quá dung lượng (> ${config.maxFileSizeMb} MB).`,
+      `Upload session started (${config.dryRun ? "DRY-RUN MODE" : "LIVE MODE"}) — Folder: ${scan.folderName} | ${eligibleFiles.length} valid images (${batches.length} batches), ${oversizedItems.length} oversized (> ${config.maxFileSizeMb} MB).`,
     );
 
     if (config.dryRun && config.moveToUploaded) {
       await this.log(
         "warn",
-        "Đang bật Dry-Run: ảnh gốc trên ổ đĩa sẽ được giữ nguyên (không di chuyển sang uploaded/).",
+        "Dry-Run is active: original local files will remain untouched (not moved to uploaded/).",
       );
     }
 
@@ -449,10 +449,10 @@ export class UploadManager {
       this.snapshot.status === "paused" ||
       this.snapshot.status === "stopping"
     ) {
-      throw new Error("Không thể retry khi tiến trình đang chạy.");
+      throw new Error("Cannot retry while an upload session is active.");
     }
     if (!this.snapshot.config || this.snapshot.failedBatches.length === 0) {
-      throw new Error("Không có batch thất bại nào để thử lại.");
+      throw new Error("No failed batches available to retry.");
     }
 
     const config = this.snapshot.config;
@@ -506,7 +506,7 @@ export class UploadManager {
 
     await this.log(
       "info",
-      `Thử lại ${retryBatches.length} batch thất bại (${retryCount} ảnh)...`,
+      `Retrying ${retryBatches.length} failed batch(es) (${retryCount} images)...`,
     );
     this.emitSnapshot();
     const snapToReturn = this.getSnapshot();
@@ -531,7 +531,7 @@ export class UploadManager {
       listener();
     }
 
-    void this.log("warn", "Đã tạm dừng tiến trình theo yêu cầu người dùng.");
+    void this.log("warn", "Upload paused by user.");
     this.emitSnapshot();
     return this.getSnapshot();
   }
@@ -544,7 +544,7 @@ export class UploadManager {
     const resolve = this.pauseResolve;
     this.pausePromise = null;
     this.pauseResolve = null;
-    void this.log("info", "Tiếp tục tiến trình upload.");
+    void this.log("info", "Upload resumed.");
     this.emitSnapshot();
     const snapToReturn = this.getSnapshot();
     resolve?.();
@@ -570,7 +570,41 @@ export class UploadManager {
     resolve?.();
 
     this.abortController?.abort();
-    void this.log("warn", "Đang dừng tiến trình upload...");
+    void this.log("warn", "Stopping upload session...");
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  /**
+   * Allows updating the post-upload power action (and countdown duration) live
+   * while an upload session is running or paused.
+   */
+  setPostUploadAction(
+    action: PostUploadAction,
+    countdownSeconds?: number,
+  ): UploadJobSnapshot {
+    if (
+      (this.snapshot.status !== "running" &&
+        this.snapshot.status !== "paused") ||
+      !this.snapshot.config
+    ) {
+      return this.getSnapshot();
+    }
+
+    const normalized: PostUploadAction =
+      action === "sleep" || action === "hibernate" || action === "shutdown"
+        ? action
+        : "none";
+
+    this.snapshot.config.postUploadAction = normalized;
+    if (typeof countdownSeconds === "number" && countdownSeconds > 0) {
+      this.snapshot.config.powerCountdownSeconds = countdownSeconds;
+    }
+
+    void this.log(
+      "info",
+      `Updated post-upload power action while running: ${normalized.toUpperCase()}.`,
+    );
     this.emitSnapshot();
     return this.getSnapshot();
   }
@@ -584,9 +618,9 @@ export class UploadManager {
       ...this.snapshot.powerActionState,
       status: "cancelled",
       untilMs: 0,
-      message: "Người dùng đã hủy hành động nguồn tự động.",
+      message: "Post-upload power action cancelled by user.",
     };
-    void this.log("warn", "Đã hủy đếm ngược hành động nguồn sau khi upload.");
+    void this.log("warn", "Post-upload power countdown cancelled by user.");
     this.emitSnapshot();
     return this.getSnapshot();
   }
@@ -641,7 +675,7 @@ export class UploadManager {
 
     void this.log(
       "warn",
-      `Sẽ thực thi hành động nguồn "${action.toUpperCase()}" sau ${countdownSeconds}s${dryRun ? " (chế độ Dry-Run — chỉ mô phỏng, không tắt máy thật)" : ""}. Bấm Hủy để dừng.`,
+      `Scheduled power action "${action.toUpperCase()}" in ${countdownSeconds}s${dryRun ? " (Dry-Run mode — simulation only, PC will not be affected)" : ""}. Click Cancel to abort.`,
     );
     this.emitSnapshot();
 
@@ -664,11 +698,11 @@ export class UploadManager {
         ...this.snapshot.powerActionState,
         status: "simulated",
         untilMs: 0,
-        message: `Dry-Run: Đã mô phỏng hoàn tất lệnh ${action} (không tắt/ngủ máy thật).`,
+        message: `Dry-Run: Simulated "${action}" completed (PC was not affected).`,
       };
       await this.log(
         "info",
-        `Dry-Run: Đã mô phỏng lệnh "${action}" thành công (máy tính không bị tác động).`,
+        `Dry-Run: Simulated "${action}" command completed (PC was not affected).`,
       );
       this.emitSnapshot();
       return;
@@ -679,7 +713,7 @@ export class UploadManager {
       status: "executing",
       untilMs: 0,
     };
-    await this.log("warn", `Đang thực thi lệnh hệ thống: ${action}...`);
+    await this.log("warn", `Executing system power command: ${action}...`);
     this.emitSnapshot();
 
     try {
@@ -688,19 +722,19 @@ export class UploadManager {
         ...this.snapshot.powerActionState,
         status: "executed",
         untilMs: 0,
-        message: `Đã gửi lệnh ${action} tới Windows.`,
+        message: `Sent "${action}" command to Windows.`,
       };
       this.emitSnapshot();
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Không thể thực thi lệnh nguồn.";
+        err instanceof Error ? err.message : "Failed to execute power action.";
       this.snapshot.powerActionState = {
         ...this.snapshot.powerActionState,
         status: "failed",
         untilMs: 0,
         message: msg,
       };
-      await this.log("error", `Thực thi hành động nguồn thất bại: ${msg}`);
+      await this.log("error", `Power action execution failed: ${msg}`);
       this.emitSnapshot();
     }
   }
@@ -716,7 +750,7 @@ export class UploadManager {
       if (batches.length === 0) {
         await this.log(
           "info",
-          "Không có ảnh hợp lệ nào cần gửi trong thư mục này.",
+          "No valid pending images found to upload in this folder.",
         );
       }
 
@@ -762,7 +796,7 @@ export class UploadManager {
             const namesPreview = batch.files.map((f) => f.name).join(", ");
             await this.log(
               "info",
-              `Đang gửi Batch #${batch.batchNumber}/${this.snapshot.totalBatches} (lần ${batch.attempt}/${config.maxRetries}) — ${batch.files.length} ảnh: ${namesPreview}`,
+              `Sending Batch #${batch.batchNumber}/${this.snapshot.totalBatches} (attempt ${batch.attempt}/${config.maxRetries}) — ${batch.files.length} images: ${namesPreview}`,
             );
 
             const payloadFiles = await Promise.all(
@@ -808,7 +842,7 @@ export class UploadManager {
 
             await this.log(
               "success",
-              `Batch #${batch.batchNumber} thành công (${batch.files.length} ảnh${config.moveToUploaded && !config.dryRun ? " — đã chuyển vào uploaded/" : ""}).`,
+              `Batch #${batch.batchNumber} succeeded (${batch.files.length} images${config.moveToUploaded && !config.dryRun ? " — moved to uploaded/" : ""}).`,
             );
             this.emitSnapshot();
           } catch (err) {
@@ -820,7 +854,7 @@ export class UploadManager {
               rateLimitCount++;
               await this.log(
                 "warn",
-                `Discord Rate Limit (${err.isGlobal ? "global" : "route"}) tại Batch #${batch.batchNumber}: chờ ${(err.retryAfterMs / 1000).toFixed(1)}s...`,
+                `Discord Rate Limit (${err.isGlobal ? "global" : "route"}) on Batch #${batch.batchNumber}: waiting ${(err.retryAfterMs / 1000).toFixed(1)}s...`,
               );
               if (rateLimitCount > MAX_CONSECUTIVE_RATE_LIMITS) {
                 batch.status = "failed";
@@ -835,7 +869,7 @@ export class UploadManager {
               const waited = await this.waitInterruptible(
                 err.retryAfterMs,
                 "rate_limit",
-                `Discord Rate Limit — chờ ${(err.retryAfterMs / 1000).toFixed(1)}s`,
+                `Discord Rate Limit — waiting ${(err.retryAfterMs / 1000).toFixed(1)}s`,
               );
               if (waited === "aborted") break;
               batch.status = "uploading";
@@ -847,13 +881,13 @@ export class UploadManager {
             const message =
               err instanceof Error
                 ? err.message
-                : "Lỗi không xác định khi gửi batch.";
+                : "Unknown error while uploading batch.";
             const retryable =
               err instanceof DiscordApiError ? err.retryable : true;
 
             await this.log(
               "error",
-              `Batch #${batch.batchNumber} thất bại (lần ${batch.attempt}/${config.maxRetries}): ${message}`,
+              `Batch #${batch.batchNumber} failed (attempt ${batch.attempt}/${config.maxRetries}): ${message}`,
             );
 
             if (!retryable || batch.attempt >= config.maxRetries) {
@@ -871,7 +905,7 @@ export class UploadManager {
             const waited = await this.waitInterruptible(
               config.retryDelayMs,
               "retry",
-              `Thử lại Batch #${batch.batchNumber} (lần ${batch.attempt}/${config.maxRetries})`,
+              `Retrying Batch #${batch.batchNumber} (attempt ${batch.attempt}/${config.maxRetries})`,
             );
             if (waited === "aborted") break;
 
@@ -909,7 +943,7 @@ export class UploadManager {
           this.snapshot.currentBatch = { ...batch };
           await this.log(
             "warn",
-            `Bỏ qua Batch #${batch.batchNumber} sau ${batch.attempt} lần thử (đã lưu vào danh sách Failed để thử lại sau).`,
+            `Skipped Batch #${batch.batchNumber} after ${batch.attempt} attempt(s) (saved to Failed list for later retry).`,
           );
           this.emitSnapshot();
         }
@@ -921,7 +955,7 @@ export class UploadManager {
             const outcome = await this.waitInterruptible(
               waitMs,
               proactiveDelayMs > config.uploadDelayMs ? "rate_limit" : "delay",
-              `Nghỉ ${(waitMs / 1000).toFixed(1)}s trước batch tiếp theo`,
+              `Waiting ${(waitMs / 1000).toFixed(1)}s before next batch`,
               true, // Allow Pause to interrupt inter-batch delay cleanly!
             );
             if (outcome === "aborted") break;
@@ -940,24 +974,30 @@ export class UploadManager {
       await this.log(
         wasCancelled ? "warn" : "success",
         wasCancelled
-          ? `Đã dừng phiên upload — Thành công: ${this.snapshot.uploadedImages}, Lỗi: ${this.snapshot.failedImages}, Còn lại: ${this.snapshot.remainingImages}.`
-          : `Hoàn tất phiên upload — Thành công: ${this.snapshot.uploadedImages}/${this.snapshot.totalImages} ảnh, Lỗi: ${this.snapshot.failedImages}.`,
+          ? `Upload session stopped — Uploaded: ${this.snapshot.uploadedImages}, Failed: ${this.snapshot.failedImages}, Remaining: ${this.snapshot.remainingImages}.`
+          : `Upload session completed — Uploaded: ${this.snapshot.uploadedImages}/${this.snapshot.totalImages} images, Failed: ${this.snapshot.failedImages}.`,
       );
 
-      await this.saveHistoryRecord(config, folderName, finalStatus, finishedAt);
+      const liveConfig = this.snapshot.config ?? config;
+      await this.saveHistoryRecord(
+        liveConfig,
+        folderName,
+        finalStatus,
+        finishedAt,
+      );
       this.snapshot.status = finalStatus;
       this.emitSnapshot();
 
       // Only trigger post-upload power action when completed naturally (NEVER on user Stop!)
       if (
         finalStatus === "completed" &&
-        config.postUploadAction &&
-        config.postUploadAction !== "none"
+        liveConfig.postUploadAction &&
+        liveConfig.postUploadAction !== "none"
       ) {
         this.schedulePowerAction(
-          config.postUploadAction,
-          config.dryRun,
-          config.powerCountdownSeconds ?? DEFAULT_POWER_COUNTDOWN_SECONDS,
+          liveConfig.postUploadAction,
+          liveConfig.dryRun,
+          liveConfig.powerCountdownSeconds ?? DEFAULT_POWER_COUNTDOWN_SECONDS,
         );
       }
     } catch (err) {
@@ -968,7 +1008,7 @@ export class UploadManager {
       this.snapshot.errorMessage =
         err instanceof Error
           ? err.message
-          : "Lỗi nghiêm trọng trong UploadManager.";
+          : "Fatal error in UploadManager.";
       await this.log("error", this.snapshot.errorMessage);
       await this.saveHistoryRecord(config, folderName, "error", finishedAt);
       this.snapshot.status = "error";

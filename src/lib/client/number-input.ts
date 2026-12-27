@@ -61,16 +61,20 @@ export function sanitizeNumericDraft(
 
 /**
  * Commits a valid clamped integer on blur/submit.
- * Falls back to `fallbackValue` (or `min`) if field was left empty or below `min`.
+ * - Empty field restores `fallbackValue` (or `min`).
+ * - Non-empty number typed below `min` (e.g. "4" when min=10) clamps strictly to `min`.
  */
 export function commitNumericBlur(
   raw: string,
   bounds: NumericBounds,
 ): NumericCommitResult {
   const fallback = clamp(bounds.fallbackValue ?? bounds.min, bounds.min, bounds.max);
-  const { value } = sanitizeNumericDraft(raw, bounds);
+  const { draft, value } = sanitizeNumericDraft(raw, bounds);
 
   if (value === null) {
+    if (draft !== "") {
+      return { draft: String(bounds.min), value: bounds.min };
+    }
     return { draft: String(fallback), value: fallback };
   }
 

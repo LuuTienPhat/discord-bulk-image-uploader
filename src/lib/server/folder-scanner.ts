@@ -53,7 +53,7 @@ export async function scanAllFolderImages(
   totalPendingBytes: number;
 }> {
   if (!folderPath || !folderPath.trim()) {
-    throw new Error("Vui lòng nhập đường dẫn thư mục ảnh.");
+    throw new Error("Please enter an image folder path.");
   }
 
   const resolvedPath = path.resolve(folderPath.trim());
@@ -61,11 +61,11 @@ export async function scanAllFolderImages(
   try {
     dirStat = await fs.stat(resolvedPath);
   } catch {
-    throw new Error(`Thư mục không tồn tại: ${resolvedPath}`);
+    throw new Error(`Folder does not exist: ${resolvedPath}`);
   }
 
   if (!dirStat.isDirectory()) {
-    throw new Error(`Đường dẫn không phải là thư mục: ${resolvedPath}`);
+    throw new Error(`Path is not a directory: ${resolvedPath}`);
   }
 
   const entries = await fs.readdir(resolvedPath, { withFileTypes: true });
@@ -260,7 +260,7 @@ export async function browseLocalDirectory(
 
   const stat = await fs.stat(resolvedPath).catch(() => null);
   if (!stat || !stat.isDirectory()) {
-    throw new Error(`Không thể mở thư mục: ${resolvedPath}`);
+    throw new Error(`Unable to open directory: ${resolvedPath}`);
   }
 
   const entries = await fs.readdir(resolvedPath, { withFileTypes: true });

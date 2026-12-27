@@ -224,7 +224,11 @@ export function ProgressOverview({
         >
           <span className="inline-flex items-center gap-2">
             <Hourglass className="h-3.5 w-3.5 animate-spin" />
-            {snapshot.waitState.reason}
+            {snapshot.waitState.kind === "rate_limit"
+              ? t.waitRateLimitLabel
+              : snapshot.waitState.kind === "retry"
+                ? t.waitRetryLabel
+                : t.waitDelayLabel}
           </span>
           <span className="font-mono font-bold tabular-nums">
             {t.countdownRemaining} {countdownSec.toFixed(1)}s

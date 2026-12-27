@@ -40,7 +40,7 @@ export async function executeWindowsPowerAction(
 ): Promise<void> {
   if (process.platform !== "win32") {
     throw new Error(
-      `Hành động nguồn "${action}" hiện chỉ được hỗ trợ trên Windows.`,
+      `Power action "${action}" is currently only supported on Windows.`,
     );
   }
 
@@ -57,7 +57,7 @@ export async function executeWindowsPowerAction(
       } else {
         reject(
           new Error(
-            `Lệnh hệ thống "${spec.command} ${spec.args.join(" ")}" thoát với mã ${code}.`,
+            `System command "${spec.command} ${spec.args.join(" ")}" exited with code ${code}.`,
           ),
         );
       }

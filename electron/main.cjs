@@ -1,9 +1,10 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, screen, shell } = require("electron");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const http = require("http");
 const net = require("net");
 const path = require("path");
+const { loadWindowState, saveWindowState } = require("./window-state.cjs");
 
 let autoUpdater = null;
 let updaterLoaded = false;
@@ -87,7 +88,7 @@ function resolveStorageRoot() {
   return app.getPath("userData");
 }
 
-function readSavedUpdatePrefs(dataDir) {
+function readSavedBootPrefs(dataDir) {
   try {
     const raw = fs.readFileSync(path.join(dataDir, "settings.json"), "utf8");
     const parsed = JSON.parse(raw);
@@ -97,10 +98,17 @@ function readSavedUpdatePrefs(dataDir) {
         typeof parsed.autoCheckUpdates === "boolean"
           ? parsed.autoCheckUpdates
           : true,
+      locale: parsed.locale === "en" ? "en" : "vi",
     };
   } catch {
-    return { updateMode: "ask", autoCheckUpdates: true };
+    return { updateMode: "ask", autoCheckUpdates: true, locale: "vi" };
   }
+}
+
+function getLocalizedWindowTitle(locale) {
+  return locale === "en"
+    ? "Discord Bulk Image Uploader - Dashboard"
+    : "Discord Bulk Image Uploader - Bảng điều khiển";
 }
 
 function applyUpdaterPrefs(nextPrefs) {
@@ -209,11 +217,17 @@ function resolveStandaloneDir() {
   return path.join(__dirname, "..", ".next", "standalone");
 }
 
-function buildLoadingDataUrl() {
+function buildLoadingDataUrl(locale = "vi") {
+  const title = getLocalizedWindowTitle(locale);
+  const subtitle =
+    locale === "en"
+      ? "Starting local server..."
+      : "Đang khởi động máy chủ cục bộ...";
   const html = `<!doctype html>
-<html lang="vi">
+<html lang="${locale === "en" ? "en" : "vi"}">
 <head>
 <meta charset="utf-8" />
+<title>${title}</title>
 <style>
   html, body {
     margin: 0; height: 100%; background: #111216; color: #e2e8f0;
@@ -235,7 +249,7 @@ function buildLoadingDataUrl() {
   <div class="box">
     <div class="spinner"></div>
     <h1>Discord Bulk Image Uploader</h1>
-    <p>Đang khởi động máy chủ cục bộ...</p>
+    <p>${subtitle}</p>
   </div>
 </body>
 </html>`;
@@ -252,7 +266,7 @@ async function startEmbeddedServer(storageRoot) {
   const serverScript = path.join(standaloneDir, "server.js");
   if (!fs.existsSync(serverScript)) {
     throw new Error(
-      `Không tìm thấy server standalone tại: ${serverScript}\nHãy chạy "npm.cmd run electron:prepare" trước.`,
+      `Standalone server not found at: ${serverScript}\nPlease run "npm.cmd run electron:prepare" first.`,
     );
   }
 
@@ -383,6 +397,17 @@ function registerIpcHandlers() {
     return true;
   });
 
+  ipcMain.on("app:set-title", (_event, title) => {
+    if (
+      mainWindow &&
+      !mainWindow.isDestroyed() &&
+      typeof title === "string" &&
+      title.trim()
+    ) {
+      mainWindow.setTitle(title.trim());
+    }
+  });
+
   ipcMain.handle("updater:get-state", () => updateState);
 
   ipcMain.handle("updater:sync-prefs", (_ev, prefs) => {
@@ -416,20 +441,37 @@ function registerIpcHandlers() {
   ipcMain.handle("updater:quit-and-install", () => {
     if (!autoUpdater || !canAutoInstall) return;
     isQuitting = true;
-    // Always terminate embedded Next.js server first so NSIS never hits a locked file
+    // Terminate embedded Next.js server first so NSIS never hits a locked file
     killServerProcess();
-    autoUpdater.quitAndInstall(false, true);
+    setImmediate(() => {
+      // isSilent = true (/S overwrite with zero installer wizard), isForceRunAfter = true
+      autoUpdater.quitAndInstall(true, true);
+    });
   });
 }
 
-function createMainWindow(baseUrl, iconPath) {
+function createMainWindow(baseUrl, iconPath, storageRoot, initialLocale) {
+  const primaryWorkArea = screen.getPrimaryDisplay().workArea;
+  const allWorkAreas = screen.getAllDisplays().map((d) => d.workArea);
+  const windowStatePath = path.join(storageRoot, "data", "window-state.json");
+  const initialState = loadWindowState(
+    windowStatePath,
+    allWorkAreas,
+    primaryWorkArea,
+    960,
+    600,
+  );
+  const initialTitle = getLocalizedWindowTitle(initialLocale);
+
   const win = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 1024,
-    minHeight: 680,
-    show: !SMOKE_TEST,
-    title: "Discord Bulk Image Uploader",
+    x: initialState.x,
+    y: initialState.y,
+    width: initialState.width,
+    height: initialState.height,
+    minWidth: Math.min(960, primaryWorkArea.width),
+    minHeight: Math.min(600, primaryWorkArea.height),
+    show: false,
+    title: initialTitle,
     backgroundColor: "#111216",
     autoHideMenuBar: true,
     icon: iconPath,
@@ -440,6 +482,55 @@ function createMainWindow(baseUrl, iconPath) {
       sandbox: true,
     },
   });
+
+  let lastNormalBounds = {
+    x: initialState.x,
+    y: initialState.y,
+    width: initialState.width,
+    height: initialState.height,
+  };
+  let saveTimer = null;
+
+  const persistCurrentWindowState = () => {
+    if (SMOKE_TEST || win.isDestroyed()) return;
+    const isMaximized = win.isMaximized();
+    if (!isMaximized && !win.isMinimized()) {
+      const b = win.getBounds();
+      lastNormalBounds = { x: b.x, y: b.y, width: b.width, height: b.height };
+    }
+    saveWindowState(windowStatePath, {
+      ...lastNormalBounds,
+      isMaximized,
+    });
+  };
+
+  const schedulePersistWindowState = () => {
+    if (SMOKE_TEST) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      persistCurrentWindowState();
+    }, 250);
+  };
+
+  win.on("resize", schedulePersistWindowState);
+  win.on("move", schedulePersistWindowState);
+  win.on("maximize", schedulePersistWindowState);
+  win.on("unmaximize", schedulePersistWindowState);
+  win.on("close", () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    persistCurrentWindowState();
+  });
+
+  if (!SMOKE_TEST) {
+    if (initialState.isMaximized) {
+      win.maximize();
+    }
+    win.show();
+  }
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (baseUrl && url.startsWith(baseUrl)) {
@@ -490,13 +581,14 @@ if (!gotSingleLock) {
     const storageRoot = resolveStorageRoot();
     const iconPath = getAppIconPath();
 
-    applyUpdaterPrefs(readSavedUpdatePrefs(path.join(storageRoot, "data")));
+    const bootPrefs = readSavedBootPrefs(path.join(storageRoot, "data"));
+    applyUpdaterPrefs(bootPrefs);
     setupAutoUpdaterEvents();
     registerIpcHandlers();
 
-    mainWindow = createMainWindow("", iconPath);
+    mainWindow = createMainWindow("", iconPath, storageRoot, bootPrefs.locale);
     if (!SMOKE_TEST) {
-      await mainWindow.loadURL(buildLoadingDataUrl());
+      await mainWindow.loadURL(buildLoadingDataUrl(bootPrefs.locale));
     }
 
     try {
@@ -542,6 +634,8 @@ if (!gotSingleLock) {
       }
 
       if (SMOKE_TEST) {
+        // Wait briefly for client hydration & /api/settings title sync
+        await new Promise((r) => setTimeout(r, 800));
         const rootStatus = await httpGetStatus(`${baseUrl}/`);
         const docsStatus = await httpGetStatus(`${baseUrl}/docs`);
         const statusApi = await httpGetStatus(`${baseUrl}/api/upload/status`);
@@ -551,6 +645,7 @@ if (!gotSingleLock) {
         const pageTitle = await mainWindow.webContents.executeJavaScript(
           "document.title",
         );
+        const nativeTitle = mainWindow.getTitle();
         const exeDir = path.dirname(process.execPath);
         const localesDir = path.join(exeDir, "locales");
         const localesCount = fs.existsSync(localesDir)
@@ -567,6 +662,7 @@ if (!gotSingleLock) {
             updaterLoaded,
           baseUrl,
           storageRoot,
+          bootLocale: bootPrefs.locale,
           updaterLoaded,
           canAutoInstall,
           localesCount,
@@ -577,6 +673,7 @@ if (!gotSingleLock) {
           appInfoApi,
           updatesApi,
           pageTitle,
+          nativeTitle,
           dataDirExists: fs.existsSync(path.join(storageRoot, "data")),
           logsDirExists: fs.existsSync(path.join(storageRoot, "logs")),
           exeDirHasDataClutter: fs.existsSync(path.join(exeDir, "data")),
@@ -608,10 +705,7 @@ if (!gotSingleLock) {
         app.exit(1);
         return;
       }
-      dialog.showErrorBox(
-        "Không thể khởi động Discord Bulk Image Uploader",
-        msg,
-      );
+      dialog.showErrorBox("Failed to start Discord Bulk Image Uploader", msg);
       killServerProcess();
       app.quit();
     }

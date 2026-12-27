@@ -51,7 +51,7 @@ export async function saveBotToken(
 ): Promise<void> {
   const normalized = normalizeBotTokenInput(rawToken);
   if (!normalized) {
-    throw new Error("Bot Token không được để trống.");
+    throw new Error("Bot Token cannot be empty.");
   }
 
   const resolvedDir = path.resolve(dataDir);

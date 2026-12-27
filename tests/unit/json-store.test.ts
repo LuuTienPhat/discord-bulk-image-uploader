@@ -177,4 +177,30 @@ describe("JsonStore", () => {
       maxBatchPayloadMb: 120,
     });
   });
+
+  it("persists and clamps powerCountdownSeconds (min 10s, default 60s) plus lastGuildId and lastCategoryId", async () => {
+    const defaults = await store.getSettings();
+    expect(defaults.powerCountdownSeconds).toBe(60);
+    expect(defaults.lastGuildId).toBe("");
+    expect(defaults.lastCategoryId).toBe("__all__");
+
+    // Below minimum 10s clamps to 10s
+    const tooLow = await store.saveSettings({ powerCountdownSeconds: 3 });
+    expect(tooLow.powerCountdownSeconds).toBe(10);
+
+    // Above maximum 600s clamps to 600s
+    const tooHigh = await store.saveSettings({ powerCountdownSeconds: 9999 });
+    expect(tooHigh.powerCountdownSeconds).toBe(600);
+
+    // Normal custom values + guild & category persist cleanly
+    await store.saveSettings({
+      powerCountdownSeconds: 25,
+      lastGuildId: "guild-42",
+      lastCategoryId: "cat-99",
+    });
+    const reloaded = await store.getSettings();
+    expect(reloaded.powerCountdownSeconds).toBe(25);
+    expect(reloaded.lastGuildId).toBe("guild-42");
+    expect(reloaded.lastCategoryId).toBe("cat-99");
+  });
 });

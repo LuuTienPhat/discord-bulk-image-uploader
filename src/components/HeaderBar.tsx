@@ -3,7 +3,6 @@
 import {
   BookOpen,
   Bot,
-  FlaskConical,
   ImageUp,
   KeyRound,
   Languages,
@@ -30,7 +29,6 @@ interface HeaderBarProps {
   isJobActive: boolean;
   sseConnected: boolean;
   hasUpdateNotification: boolean;
-  onToggleDryRun: (next: boolean) => void;
   onRefreshBot: () => void;
   onOpenTokenModal: () => void;
   onOpenDocs: () => void;
@@ -49,7 +47,6 @@ export function HeaderBar({
   isJobActive,
   sseConnected,
   hasUpdateNotification,
-  onToggleDryRun,
   onRefreshBot,
   onOpenTokenModal,
   onOpenDocs,
@@ -149,25 +146,6 @@ export function HeaderBar({
               />
             </button>
           </div>
-
-          {/* Dry-Run Toggle */}
-          <button
-            type="button"
-            data-testid="dry-run-toggle"
-            disabled={isJobActive || globalMockMode}
-            onClick={() => onToggleDryRun(!dryRun)}
-            title={globalMockMode ? t.dryRunGlobalTitle : t.dryRunToggleTitle}
-            className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-70 ${
-              dryRun || globalMockMode
-                ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                : "border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-300 dark:hover:bg-[#2b2f3d]"
-            }`}
-          >
-            <FlaskConical className="h-3.5 w-3.5" />
-            <span>
-              {dryRun || globalMockMode ? t.dryRunLabelOn : t.dryRunLabelOff}
-            </span>
-          </button>
 
           {/* Documentation Side Panel Trigger */}
           <button

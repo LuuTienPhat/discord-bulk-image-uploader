@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
         buffer = await fs.readFile(filePath);
       } catch {
         return NextResponse.json(
-          { error: "Không tìm thấy file ảnh." },
+          { error: "Image file not found." },
           { status: 404 },
         );
       }

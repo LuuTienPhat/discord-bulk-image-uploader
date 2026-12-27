@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
       error:
         err instanceof Error
           ? err.message
-          : "Không thể kết nối GitHub để kiểm tra cập nhật.",
+          : "Unable to connect to GitHub to check for updates.",
     };
     return NextResponse.json(errState);
   } finally {

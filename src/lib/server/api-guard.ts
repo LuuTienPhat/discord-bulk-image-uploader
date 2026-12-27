@@ -7,7 +7,7 @@ export function assertLocalhostRequest(
   const host = request.headers.get("host");
   if (!isLocalhostHost(host)) {
     return NextResponse.json(
-      { error: "Ứng dụng chỉ cho phép truy cập từ localhost (127.0.0.1)." },
+      { error: "Access is restricted to localhost (127.0.0.1)." },
       { status: 403 },
     );
   }
@@ -16,6 +16,6 @@ export function assertLocalhostRequest(
 
 export function errorResponse(err: unknown, fallbackStatus = 400): NextResponse {
   const message =
-    err instanceof Error ? err.message : "Đã xảy ra lỗi không xác định.";
+    err instanceof Error ? err.message : "An unknown error occurred.";
   return NextResponse.json({ error: message }, { status: fallbackStatus });
 }

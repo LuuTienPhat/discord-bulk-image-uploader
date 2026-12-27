@@ -115,4 +115,18 @@ describe("number-input helpers", () => {
       });
     });
   });
+
+  describe("powerCountdownSeconds (min=10, max=600, fallbackValue=60)", () => {
+    const opts = { min: 10, max: 600, fallbackValue: 60 };
+
+    it("clamps typed values below min (e.g. 4) to 10 while restoring default 60 when cleared empty", () => {
+      expect(commitNumericBlur("4", opts)).toEqual({ draft: "10", value: 10 });
+      expect(commitNumericBlur("9", opts)).toEqual({ draft: "10", value: 10 });
+      expect(commitNumericBlur("", opts)).toEqual({ draft: "60", value: 60 });
+      expect(commitNumericBlur("999", opts)).toEqual({
+        draft: "600",
+        value: 600,
+      });
+    });
+  });
 });

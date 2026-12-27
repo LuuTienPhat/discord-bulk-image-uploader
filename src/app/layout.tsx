@@ -2,21 +2,27 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Discord Bulk Image Uploader - Bảng điều khiển",
   description:
-    "Ứng dụng giúp tải hàng nghìn ảnh từ máy tính lên kênh Discord trực quan, an toàn và tiết kiệm thời gian.",
+    "Bulk upload local folder images to Discord channels safely with real-time progress, rate-limit handling, and resume support.",
 };
 
-const THEME_INIT_SCRIPT = `
+const APP_INIT_SCRIPT = `
 (function () {
   try {
-    var saved = localStorage.getItem('discord-uploader-theme');
-    var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+    var savedTheme = localStorage.getItem('discord-uploader-theme');
+    var theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
     }
+    var savedLang = (localStorage.getItem('discord-uploader-lang') || '').trim().toLowerCase();
+    var lang = savedLang === 'en' ? 'en' : 'vi';
+    document.documentElement.lang = lang;
+    var isDocs = window.location && window.location.pathname && window.location.pathname.indexOf('/docs') === 0;
+    document.title = isDocs
+      ? (lang === 'en' ? 'Documentation - Discord Bulk Image Uploader' : 'Hướng dẫn sử dụng - Discord Bulk Image Uploader')
+      : (lang === 'en' ? 'Discord Bulk Image Uploader - Dashboard' : 'Discord Bulk Image Uploader - Bảng điều khiển');
   } catch (e) {
     document.documentElement.classList.add('dark');
   }
@@ -31,7 +37,7 @@ export default function RootLayout({
   return (
     <html lang="vi" className="dark" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: APP_INIT_SCRIPT }} />
       </head>
       <body
         suppressHydrationWarning

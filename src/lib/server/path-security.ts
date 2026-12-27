@@ -22,7 +22,7 @@ export function getImageMimeType(fileName: string): string {
 
 function assertSingleBasename(name: string, label: string): void {
   if (!name || !name.trim()) {
-    throw new Error(`${label} không được để trống.`);
+    throw new Error(`${label} cannot be empty.`);
   }
   if (
     name.includes("..") ||
@@ -31,7 +31,7 @@ function assertSingleBasename(name: string, label: string): void {
     name.includes("\0") ||
     path.basename(name) !== name
   ) {
-    throw new Error(`${label} không hợp lệ (nghi ngờ path traversal).`);
+    throw new Error(`Invalid ${label} (suspected path traversal).`);
   }
 }
 
@@ -56,11 +56,11 @@ export function resolveSafeImagePath(
   fromUploadedSubfolder = false,
 ): string {
   if (!folderPath || !folderPath.trim()) {
-    throw new Error("Đường dẫn thư mục không được để trống.");
+    throw new Error("Folder path cannot be empty.");
   }
-  assertSingleBasename(fileName, "Tên file ảnh");
+  assertSingleBasename(fileName, "Image filename");
   if (!isAllowedImageFile(fileName)) {
-    throw new Error(`Định dạng file không được hỗ trợ: ${fileName}`);
+    throw new Error(`Unsupported file format: ${fileName}`);
   }
 
   const baseRoot = fromUploadedSubfolder
@@ -69,7 +69,7 @@ export function resolveSafeImagePath(
   const targetPath = path.resolve(baseRoot, fileName);
 
   if (!isInsideRoot(baseRoot, targetPath)) {
-    throw new Error("Truy cập file ngoài thư mục cho phép bị chặn.");
+    throw new Error("File access outside the allowed folder is blocked.");
   }
 
   return targetPath;
@@ -80,18 +80,18 @@ export function resolveSafeLogPath(
   logFileName: string,
 ): string {
   if (!logsDir || !logsDir.trim()) {
-    throw new Error("Thư mục log không hợp lệ.");
+    throw new Error("Invalid logs directory.");
   }
-  assertSingleBasename(logFileName, "Tên file log");
+  assertSingleBasename(logFileName, "Log filename");
   if (!logFileName.toLowerCase().endsWith(".log")) {
-    throw new Error("Chỉ cho phép tải file có phần mở rộng .log.");
+    throw new Error("Only .log files can be downloaded.");
   }
 
   const resolvedLogsDir = path.resolve(logsDir);
   const targetPath = path.resolve(resolvedLogsDir, logFileName);
 
   if (!isInsideRoot(resolvedLogsDir, targetPath)) {
-    throw new Error("Truy cập file log ngoài thư mục logs bị chặn.");
+    throw new Error("Log file access outside the logs directory is blocked.");
   }
 
   return targetPath;

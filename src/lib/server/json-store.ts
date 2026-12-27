@@ -26,6 +26,18 @@ function normalizeHistoryPageSize(raw: unknown): 5 | 10 | 20 {
     : 5;
 }
 
+function normalizePowerCountdownSeconds(raw: unknown): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n) || n <= 0) return 60;
+  return Math.min(600, Math.max(10, n));
+}
+
+function normalizeCategoryId(raw: unknown): string {
+  return typeof raw === "string" && raw.trim().length > 0
+    ? raw.trim()
+    : "__all__";
+}
+
 function normalizeGalleryDensity(
   raw: unknown,
 ): "compact" | "standard" | "large" {
@@ -86,6 +98,12 @@ export class JsonStore {
         typeof stored.autoCheckUpdates === "boolean"
           ? stored.autoCheckUpdates
           : true,
+      lastGuildId:
+        typeof stored.lastGuildId === "string" ? stored.lastGuildId.trim() : "",
+      lastCategoryId: normalizeCategoryId(stored.lastCategoryId),
+      powerCountdownSeconds: normalizePowerCountdownSeconds(
+        stored.powerCountdownSeconds,
+      ),
       locale: stored.locale === "en" ? "en" : "vi",
       theme: stored.theme === "light" ? "light" : "dark",
       galleryPageSize: normalizeGalleryPageSize(stored.galleryPageSize),
@@ -138,6 +156,18 @@ export class JsonStore {
         typeof partial.autoCheckUpdates === "boolean"
           ? partial.autoCheckUpdates
           : current.autoCheckUpdates,
+      lastGuildId:
+        typeof partial.lastGuildId === "string"
+          ? partial.lastGuildId.trim()
+          : current.lastGuildId,
+      lastCategoryId:
+        partial.lastCategoryId !== undefined
+          ? normalizeCategoryId(partial.lastCategoryId)
+          : current.lastCategoryId,
+      powerCountdownSeconds:
+        partial.powerCountdownSeconds !== undefined
+          ? normalizePowerCountdownSeconds(partial.powerCountdownSeconds)
+          : current.powerCountdownSeconds,
       locale: (partial.locale ?? current.locale) === "en" ? "en" : "vi",
       theme: (partial.theme ?? current.theme) === "light" ? "light" : "dark",
       galleryPageSize: normalizeGalleryPageSize(

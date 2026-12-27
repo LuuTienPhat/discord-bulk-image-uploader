@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const cleaned = normalizeBotTokenInput(body.token ?? "");
     if (!cleaned) {
       return NextResponse.json(
-        { error: "Vui lòng nhập Discord Bot Token." },
+        { error: "Please enter a Discord Bot Token." },
         { status: 400 },
       );
     }
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
           {
             error:
               bot.error ||
-              "Discord từ chối Bot Token này (401 Unauthorized). Vui lòng kiểm tra lại.",
+              "Discord rejected this Bot Token (401 Unauthorized). Please verify it and try again.",
           },
           { status: 400 },
         );

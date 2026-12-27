@@ -12,13 +12,13 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as Partial<UploadConfig>;
     if (!body.folderPath?.trim()) {
       return NextResponse.json(
-        { error: "Vui lòng chọn thư mục ảnh trước khi bắt đầu." },
+        { error: "Please select an image folder before starting." },
         { status: 400 },
       );
     }
     if (!body.channelId?.trim()) {
       return NextResponse.json(
-        { error: "Vui lòng chọn kênh Discord hoặc nhập Channel ID." },
+        { error: "Please select a Discord channel or enter a Channel ID." },
         { status: 400 },
       );
     }

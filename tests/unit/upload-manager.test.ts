@@ -494,4 +494,41 @@ describe("UploadManager", () => {
     const resetAfterCancelPower = manager.resetIfIdle();
     expect(resetAfterCancelPower.status).toBe("idle");
   });
+
+  it("allows changing postUploadAction live while an upload is running and executes the updated action on completion", async () => {
+    for (let i = 1; i <= 4; i++) {
+      await fs.writeFile(path.join(imageDir, `live_${i}.png`), Buffer.from("x"));
+    }
+
+    const executed: string[] = [];
+    const transport = new StubTransport();
+    const manager = new UploadManager({
+      store,
+      logsDir,
+      createTransport: () => transport,
+      executePowerAction: async (action) => {
+        executed.push(action);
+      },
+    });
+
+    // Start with postUploadAction = "none"
+    await manager.start(
+      baseConfig({
+        batchSize: 1,
+        uploadDelayMs: 60,
+        moveToUploaded: false,
+        dryRun: false,
+        postUploadAction: "none",
+      }),
+    );
+
+    // Change postUploadAction live mid-upload to "sleep" with fast countdown
+    const updatedSnap = manager.setPostUploadAction("sleep", 0.05);
+    expect(updatedSnap.config?.postUploadAction).toBe("sleep");
+
+    await waitForStatus(manager, ["completed"]);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(executed).toEqual(["sleep"]);
+    expect(manager.getSnapshot().powerActionState.status).toBe("executed");
+  });
 });

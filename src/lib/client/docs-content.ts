@@ -126,9 +126,9 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
         },
         {
           number: "03",
-          title: "Chạy thử Dry-Run rồi bắt đầu Upload thật",
+          title: "Chạy thử Dry-Run trong Cài đặt rồi Upload thật",
           description:
-            "Bật Dry-Run: BẬT để chạy thử 1 lượt xác nhận thứ tự batch an toàn → Tắt Dry-Run để gửi ảnh thật lên Discord. Mọi cài đặt ngôn ngữ, giao diện và tham số batch đều được ghi nhớ tự động khi mở lại ứng dụng.",
+            "Mở Cài đặt (⚙️) → bật Chế độ Dry-Run để chạy thử 1 lượt xác nhận thứ tự batch an toàn → tắt Dry-Run để gửi ảnh thật lên Discord. Mọi cài đặt ngôn ngữ, giao diện, Server/Danh mục, kích thước cửa sổ và tham số batch đều được ghi nhớ tự động.",
         },
       ],
       tipTitle: "Mẹo tiết kiệm thời gian cho thư viện 8.000+ ảnh",
@@ -205,10 +205,10 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
           summary:
             "An toàn tuyệt đối với Dry-Run, tự xử lý Discord Rate Limit 429 và hỗ trợ chạy qua đêm.",
           bullets: [
-            "Bật Dry-Run để chạy mô phỏng toàn bộ quy trình mà không gửi lên Discord và không di chuyển file gốc.",
+            "Bật/tắt chế độ Dry-Run ngay trong Side Panel Cài đặt (⚙️) để mô phỏng toàn bộ quy trình mà không gửi lên Discord và không di chuyển file gốc.",
             "Trong lúc upload, bạn có thể Tạm dừng, Tiếp tục, Dừng hẳn hoặc bấm nút thu gọn phần Xem trước trực tiếp thành 1 thanh nhỏ để tiết kiệm GPU/băng thông.",
             "Nếu có batch thất bại (ví dụ lỗi mạng tạm thời), các batch khác vẫn tiếp tục chạy; sau đó bấm Thử lại các batch lỗi để gửi bổ sung riêng phần lỗi.",
-            "Tùy chọn Sau khi hoàn thành upload hỗ trợ Sleep / Hibernate / Shutdown với 60 giây đếm ngược an toàn kèm nút Hủy ngay (không bao giờ kích hoạt khi bạn bấm Dừng hẳn hoặc ở chế độ Dry-Run).",
+            "Tùy chọn Sau khi hoàn thành upload hỗ trợ Sleep / Hibernate / Shutdown và có thể thay đổi ngay cả khi đang upload; thời gian đếm ngược an toàn (mặc định 60s, tối thiểu 10s) tùy chỉnh được trong Cài đặt (⚙️) kèm nút Hủy ngay.",
           ],
         },
         {
@@ -367,9 +367,9 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
         },
         {
           number: "03",
-          title: "Verify with Dry-Run, Then Upload Live",
+          title: "Verify with Dry-Run in Settings, Then Upload Live",
           description:
-            "Enable Dry-Run: ON to simulate batch order safely → Disable Dry-Run to upload live to Discord. All language, theme, gallery, and batch settings are automatically saved across restarts.",
+            "Open Settings (⚙️) → enable Dry-Run Mode to simulate batch order safely → disable Dry-Run to upload live to Discord. Language, theme, Server/Category, window bounds, gallery, and batch settings are all remembered automatically.",
         },
       ],
       tipTitle: "Pro tip for 8,000+ image libraries",
@@ -446,10 +446,10 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
           summary:
             "Built for unattended bulk runs with automatic HTTP 429 rate-limit handling.",
           bullets: [
-            "Toggle Dry-Run to simulate batches end-to-end without calling Discord or moving local files.",
+            "Toggle Dry-Run Mode inside Settings (⚙️) to simulate batches end-to-end without calling Discord or moving local files.",
             "Pause, Resume, Stop, or collapse the Live Preview into a compact header bar (unmounting thumbnail images to save GPU/bandwidth).",
             "Failed batches never stall remaining images — click Retry failed batches afterward to resend only failures.",
-            "Optional Post-Upload Power Action (Sleep / Hibernate / Shutdown) uses a safe 60s cancellable countdown, never fires on Stop, and only simulates in Dry-Run.",
+            "Optional Post-Upload Power Action (Sleep / Hibernate / Shutdown) can be changed even while an upload is running, with a configurable safety countdown in Settings (⚙️) (default 60s, min 10s) and an instant Cancel button.",
           ],
         },
         {

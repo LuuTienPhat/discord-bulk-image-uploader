@@ -104,7 +104,7 @@ export function BotTokenModal({
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "Không thể xác minh Bot Token.");
+        throw new Error(json.error || t.errVerifyBotToken);
       }
       setSource("saved");
       setTokenInput("");
@@ -112,9 +112,7 @@ export function BotTokenModal({
       setSuccessMsg(t.botTokenSavedSuccess);
       onTokenUpdated();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Lỗi khi lưu Discord Bot Token.",
-      );
+      setError(err instanceof Error ? err.message : t.errSaveBotToken);
     } finally {
       setSaving(false);
     }
@@ -128,14 +126,14 @@ export function BotTokenModal({
       const res = await fetch("/api/discord/token", { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "Không thể xóa Token đã lưu.");
+        throw new Error(json.error || t.errClearBotToken);
       }
       setSource(json.source === "saved" ? "saved" : "none");
       setConfirmingDelete(false);
       setSuccessMsg(t.botTokenClearedSuccess);
       onTokenUpdated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Lỗi khi xóa Token.");
+      setError(err instanceof Error ? err.message : t.errClearBotToken);
     } finally {
       setClearing(false);
     }

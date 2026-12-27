@@ -58,6 +58,7 @@ export interface DesktopAppBridge {
   version: string;
   canAutoInstall: boolean;
   openDataDir: () => Promise<boolean>;
+  setTitle?: (title: string) => void;
   updater: {
     getState: () => Promise<AppUpdateState>;
     syncPrefs: (prefs: {
@@ -255,11 +256,13 @@ export interface AppSettings {
   dryRun: boolean;
   lastFolderPath: string;
   lastGuildId: string;
+  lastCategoryId: string;
   lastChannelId: string;
   lastChannelName: string;
   recentFolders: string[];
   updateMode: UpdateMode;
   autoCheckUpdates: boolean;
+  powerCountdownSeconds: number;
   locale: "vi" | "en";
   theme: "dark" | "light";
   galleryPageSize: 12 | 24 | 36 | 48;
@@ -303,11 +306,13 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   dryRun: false,
   lastFolderPath: "",
   lastGuildId: "",
+  lastCategoryId: "__all__",
   lastChannelId: "",
   lastChannelName: "",
   recentFolders: [],
   updateMode: "ask",
   autoCheckUpdates: true,
+  powerCountdownSeconds: 60,
   locale: "vi",
   theme: "dark",
   galleryPageSize: 24,

@@ -88,6 +88,7 @@ interface ConfigSidebarProps {
   onResetBatchParams: () => void;
   moveToUploaded: boolean;
   postUploadAction: PostUploadAction;
+  powerCountdownSeconds: number;
   onPostUploadActionChange: (action: PostUploadAction) => void;
   dryRun: boolean;
   onUpdateConfigField: <
@@ -161,6 +162,7 @@ export function ConfigSidebar({
   onResetBatchParams,
   moveToUploaded,
   postUploadAction,
+  powerCountdownSeconds,
   onPostUploadActionChange,
   dryRun,
   onUpdateConfigField,
@@ -760,7 +762,7 @@ export function ConfigSidebar({
           )}
         </div>
 
-        {/* Post-Upload Power Action Selector */}
+        {/* Post-Upload Power Action Selector (Remains editable even while uploading!) */}
         <div className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50 p-2.5 text-xs dark:border-[#2a2d3a] dark:bg-[#14161c]">
           <label className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
             <Power className="h-3.5 w-3.5 text-[#5865F2]" />
@@ -768,7 +770,11 @@ export function ConfigSidebar({
           </label>
           <select
             data-testid="post-upload-action-select"
-            disabled={isLocked}
+            disabled={
+              isStopping ||
+              snapshot.powerActionState.status === "countdown" ||
+              snapshot.powerActionState.status === "executing"
+            }
             value={postUploadAction}
             onChange={(e) =>
               onPostUploadActionChange(e.target.value as PostUploadAction)
@@ -781,7 +787,10 @@ export function ConfigSidebar({
             <option value="shutdown">{t.powerActionShutdown}</option>
           </select>
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {t.powerActionHint}
+            {t.powerActionHint.replace(
+              "{seconds}",
+              String(powerCountdownSeconds),
+            )}
           </p>
         </div>
 
