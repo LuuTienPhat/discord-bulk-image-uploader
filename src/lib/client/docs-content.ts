@@ -114,25 +114,21 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
       steps: [
         {
           number: "01",
-          title: "Cấu hình Bot Token trong .env.local",
+          title: "Cài đặt Discord Bot Token ngay trong ứng dụng",
           description:
-            "Sao chép file .env.example thành .env.local ở thư mục gốc dự án và dán token của Discord Bot vào dòng DISCORD_BOT_TOKEN. Token chỉ được đọc phía server và không bao giờ lộ ra trình duyệt.",
-          codeLabel: ".env.local",
-          code: "DISCORD_BOT_TOKEN=your_discord_bot_token_here\n# Tùy chọn chạy giả lập toàn cục:\n# DISCORD_MOCK_MODE=false",
+            "Nhấp biểu tượng chìa khóa (🔑) ở thanh trên cùng hoặc mở Side Panel Cài đặt (⚙️) → Cài đặt / Đổi Token → dán Bot Token từ Discord Developer Portal và nhấn Xác minh & Lưu Token. Token được lưu an toàn trong thư mục dữ liệu ứng dụng trên máy bạn.",
         },
         {
           number: "02",
-          title: "Khởi động bảng điều khiển Local",
+          title: "Chọn thư mục ảnh & Kênh Discord đích",
           description:
-            "Mở PowerShell tại thư mục dự án và chạy lệnh dưới đây, sau đó truy cập http://127.0.0.1:3000 trên trình duyệt.",
-          codeLabel: "PowerShell",
-          code: "npm.cmd run dev",
+            "Chọn thư mục ảnh ở mục 1 (nhấn Duyệt máy... hoặc dán đường dẫn rồi bấm Quét) → Chọn Server / Danh mục / Kênh ở mục 2 (hoặc dán Channel ID thủ công rồi bấm Kiểm tra).",
         },
         {
           number: "03",
-          title: "Quét thư mục, chạy thử Dry-Run rồi Upload thật",
+          title: "Chạy thử Dry-Run rồi bắt đầu Upload thật",
           description:
-            "Chọn thư mục ảnh ở mục 1 → Chọn Server / Danh mục / Kênh ở mục 2 (hoặc dán Channel ID rồi bấm Kiểm tra) → Bật Dry-Run: BẬT để chạy thử 1 lượt xác nhận thứ tự batch → Tắt Dry-Run để gửi ảnh thật lên Discord.",
+            "Bật Dry-Run: BẬT để chạy thử 1 lượt xác nhận thứ tự batch an toàn → Tắt Dry-Run để gửi ảnh thật lên Discord. Mọi cài đặt ngôn ngữ, giao diện và tham số batch đều được ghi nhớ tự động khi mở lại ứng dụng.",
         },
       ],
       tipTitle: "Mẹo tiết kiệm thời gian cho thư viện 8.000+ ảnh",
@@ -145,7 +141,7 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
         "Để công cụ có thể đọc danh sách kênh và gửi ảnh trực tiếp qua Discord REST API v10, bạn chỉ cần tạo một Bot miễn phí trên Discord Developer Portal.",
       steps: [
         "Truy cập discord.com/developers/applications và nhấn New Application để đặt tên ứng dụng (ví dụ: Bulk Image Uploader).",
-        "Vào mục Bot ở cột trái → nhấn Reset Token (hoặc Copy Token) để lấy DISCORD_BOT_TOKEN dán vào file .env.local.",
+        "Vào mục Bot ở cột trái → nhấn Reset Token (hoặc Copy Token) để lấy Bot Token, sau đó dán vào phần Cài đặt / Đổi Token trong ứng dụng và nhấn Xác minh & Lưu Token.",
         "Vào mục OAuth2 → URL Generator → tích chọn scope bot, sau đó tích 5 quyền tối thiểu bên dưới.",
         "Mở đường link mời (Generated URL) trên trình duyệt và chọn Server Discord bạn muốn tải ảnh vào.",
         "Quay lại Dashboard và nhấn nút biểu tượng Làm mới (Refresh) cạnh trạng thái Bot hoặc mục Kênh Discord đích.",
@@ -166,7 +162,7 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
       ],
       securityWarningTitle: "Lưu ý bảo mật quan trọng về Bot Token",
       securityWarningBody:
-        "Tuyệt đối không chia sẻ file .env.local, không chụp ảnh màn hình lộ Token và không commit Token lên GitHub. Nếu nghi ngờ Token bị lộ, hãy vào Discord Developer Portal nhấn Reset Token ngay lập tức.",
+        "Tuyệt đối không chia sẻ Bot Token, không chụp ảnh màn hình lộ Token và không chia sẻ file bot-token.local trong thư mục dữ liệu ứng dụng. Nếu nghi ngờ Token bị lộ, hãy vào Discord Developer Portal nhấn Reset Token ngay lập tức.",
     },
     features: {
       heading: "3. Hướng dẫn chi tiết từng tính năng",
@@ -275,10 +271,10 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
         },
         {
           name: "Max / batch (MB)",
-          defaultValue: "25 MB",
+          defaultValue: "100 MB",
           range: "1 – 200 MB",
           recommendation:
-            "Tự động tách nhỏ batch nếu tổng dung lượng các ảnh vượt mức này để tránh lỗi HTTP 413.",
+            "Mặc định 100 MB (tương ứng tối đa 10 ảnh × 10 MB). Tự động tách nhỏ batch nếu tổng dung lượng vượt giới hạn để tránh lỗi HTTP 413.",
         },
       ],
     },
@@ -293,8 +289,8 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
           code: "HTTP 401",
           title: "Unauthorized — Bot Token không hợp lệ hoặc thiếu Token",
           cause:
-            "File .env.local chưa tồn tại, sai tên biến DISCORD_BOT_TOKEN hoặc Token đã bị Reset trên Discord Developer Portal.",
-          fix: "Kiểm tra lại file .env.local ở thư mục gốc dự án, dán đúng Bot Token mới nhất và khởi động lại npm.cmd run dev.",
+            "Chưa cấu hình Bot Token trong ứng dụng, dán dư ký tự thừa hoặc Token đã bị Reset trên Discord Developer Portal.",
+          fix: "Mở Cài đặt (⚙️) → Cài đặt / Đổi Token (hoặc bấm biểu tượng chìa khóa 🔑). Nếu đã có token cũ, bấm Xóa Token đã lưu → Xác nhận xóa, sau đó dán Bot Token mới và bấm Xác minh & Lưu Token.",
         },
         {
           code: "HTTP 403",
@@ -359,25 +355,21 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
       steps: [
         {
           number: "01",
-          title: "Configure your Bot Token in .env.local",
+          title: "Configure your Discord Bot Token inside the app",
           description:
-            "Copy .env.example to .env.local in the project root and paste your Discord Bot Token into DISCORD_BOT_TOKEN. The token is read exclusively on the server and never exposed to the browser.",
-          codeLabel: ".env.local",
-          code: "DISCORD_BOT_TOKEN=your_discord_bot_token_here\n# Optional global simulation override:\n# DISCORD_MOCK_MODE=false",
+            "Click the key icon (🔑) in the top bar or open Settings (⚙️) → Configure / Change Token → paste your Bot Token from Discord Developer Portal and click Verify & Save Token. It is stored locally in your app data folder.",
         },
         {
           number: "02",
-          title: "Launch the Local Dashboard",
+          title: "Choose Image Folder & Target Discord Channel",
           description:
-            "Open PowerShell in the project folder, start the local Next.js server, and open http://127.0.0.1:3000 in your browser.",
-          codeLabel: "PowerShell",
-          code: "npm.cmd run dev",
+            "Pick your source folder in Step 1 (Browse... or paste a path and click Scan) → Select Server / Category / Channel in Step 2 (or paste a Channel ID and click Verify).",
         },
         {
           number: "03",
-          title: "Scan Folder, Test with Dry-Run, Then Upload",
+          title: "Verify with Dry-Run, Then Upload Live",
           description:
-            "Choose your image folder in Step 1 → Pick a Server / Category / Channel in Step 2 (or paste a Channel ID and click Verify) → Enable Dry-Run: ON to verify batch ordering safely → Disable Dry-Run to upload live to Discord.",
+            "Enable Dry-Run: ON to simulate batch order safely → Disable Dry-Run to upload live to Discord. All language, theme, gallery, and batch settings are automatically saved across restarts.",
         },
       ],
       tipTitle: "Pro tip for 8,000+ image libraries",
@@ -390,7 +382,7 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
         "To list channels and upload image batches directly through Discord REST API v10, create a free Bot in the Discord Developer Portal.",
       steps: [
         "Go to discord.com/developers/applications and click New Application (e.g., Bulk Image Uploader).",
-        "Open the Bot tab on the left → click Reset Token (or Copy Token) and paste it into DISCORD_BOT_TOKEN inside .env.local.",
+        "Open the Bot tab on the left → click Reset Token (or Copy Token), then paste it into Settings (⚙️) → Configure / Change Token inside the app and click Verify & Save Token.",
         "Open OAuth2 → URL Generator → select the bot scope, then check the 5 minimal permissions listed below.",
         "Open the generated invite URL in your browser and add the bot to your target Discord Server.",
         "Return to the Dashboard and click the Refresh icon next to the Bot status pill or in the Target Channel panel.",
@@ -411,7 +403,7 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
       ],
       securityWarningTitle: "Important Bot Token Security Reminder",
       securityWarningBody:
-        "Never share .env.local, post screenshots revealing your token, or commit it to Git. If your token is ever exposed, immediately click Reset Token in the Discord Developer Portal.",
+        "Never share your Bot Token, post screenshots revealing it, or share the bot-token.local file from your app data folder. If your token is ever exposed, immediately click Reset Token in the Discord Developer Portal.",
     },
     features: {
       heading: "3. Feature Walkthroughs",
@@ -520,10 +512,10 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
         },
         {
           name: "Max / Batch (MB)",
-          defaultValue: "25 MB",
+          defaultValue: "100 MB",
           range: "1 – 200 MB",
           recommendation:
-            "Automatically splits batches whose combined byte size exceeds this cap to prevent HTTP 413.",
+            "Defaults to 100 MB (up to 10 images × 10 MB). Automatically splits batches whose combined byte size exceeds this cap to prevent HTTP 413.",
         },
       ],
     },
@@ -538,8 +530,8 @@ export const DOCS_CONTENT: Record<Locale, DocsContentBundle> = {
           code: "HTTP 401",
           title: "Unauthorized — Invalid or Missing Bot Token",
           cause:
-            ".env.local is missing, DISCORD_BOT_TOKEN has a typo, or the token was reset in the Discord Developer Portal.",
-          fix: "Verify DISCORD_BOT_TOKEN in .env.local at the project root and restart npm.cmd run dev.",
+            "No Bot Token has been saved in Settings, extra characters were pasted, or the token was reset in the Discord Developer Portal.",
+          fix: "Open Settings (⚙️) → Configure / Change Token (or click the key icon 🔑). If an older token is saved, click Remove saved token → Confirm remove, then paste the new token and click Verify & Save Token.",
         },
         {
           code: "HTTP 403",

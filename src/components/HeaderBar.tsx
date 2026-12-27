@@ -73,9 +73,6 @@ export function HeaderBar({
               <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white sm:text-lg">
                 Discord Bulk Image Uploader
               </h1>
-              <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#232630] dark:text-slate-300 sm:inline-block">
-                {t.localhostBadge}
-              </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {t.appSubtitle}

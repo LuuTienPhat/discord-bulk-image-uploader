@@ -19,14 +19,20 @@ import { HistoryLogModal } from "@/components/HistoryLogModal";
 interface HistoryTabProps {
   locale: Locale;
   history: RunHistoryRecord[];
+  pageSize: 5 | 10 | 20;
+  onPageSizeChange: (next: 5 | 10 | 20) => void;
 }
 
 const HISTORY_PAGE_SIZE_OPTIONS = [5, 10, 20];
 
-export function HistoryTab({ locale, history }: HistoryTabProps) {
+export function HistoryTab({
+  locale,
+  history,
+  pageSize,
+  onPageSizeChange,
+}: HistoryTabProps) {
   const t = MESSAGES[locale];
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
   const [viewingRecord, setViewingRecord] = useState<RunHistoryRecord | null>(
     null,
   );
@@ -162,7 +168,9 @@ export function HistoryTab({ locale, history }: HistoryTabProps) {
         pageSize={pageSize}
         pageSizeOptions={HISTORY_PAGE_SIZE_OPTIONS}
         onPageSizeChange={(nextSize) => {
-          setPageSize(nextSize);
+          const normalized: 5 | 10 | 20 =
+            nextSize === 10 || nextSize === 20 ? nextSize : 5;
+          onPageSizeChange(normalized);
           setPage(1);
         }}
         onPageChange={setPage}

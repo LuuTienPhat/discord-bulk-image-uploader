@@ -26,37 +26,39 @@ describe("token-store", () => {
     expect(normalizeBotTokenInput("  abc.def.ghi  ")).toBe("abc.def.ghi");
     expect(normalizeBotTokenInput("Bot abc.def.ghi")).toBe("abc.def.ghi");
     expect(normalizeBotTokenInput("bot   xyz.123")).toBe("xyz.123");
+    expect(normalizeBotTokenInput("Bot")).toBe("");
     expect(normalizeBotTokenInput("   ")).toBe("");
   });
 
-  it("reports none -> env -> saved priority and reverts cleanly on clear", async () => {
-    expect(getBotTokenStatus(tempDir, "")).toEqual({
-      hasToken: false,
-      source: "none",
-    });
-    expect(resolveEffectiveBotToken(tempDir, "env-token-1")).toBe("env-token-1");
-    expect(getBotTokenStatus(tempDir, "env-token-1")).toEqual({
-      hasToken: true,
-      source: "env",
-    });
+  it("uses exclusively saved token from settings storage (never reads env/.env.local)", async () => {
+    const prevEnv = process.env.DISCORD_BOT_TOKEN;
+    process.env.DISCORD_BOT_TOKEN = "should-be-ignored-env-token";
+    try {
+      expect(getBotTokenStatus(tempDir)).toEqual({
+        hasToken: false,
+        source: "none",
+      });
+      expect(resolveEffectiveBotToken(tempDir)).toBe("");
 
-    await saveBotToken(tempDir, "Bot saved-token-2");
-    expect(readSavedBotTokenSync(tempDir)).toBe("saved-token-2");
-    expect(resolveEffectiveBotToken(tempDir, "env-token-1")).toBe(
-      "saved-token-2",
-    );
-    expect(getBotTokenStatus(tempDir, "env-token-1")).toEqual({
-      hasToken: true,
-      source: "saved",
-    });
+      await saveBotToken(tempDir, "Bot saved-token-2");
+      expect(readSavedBotTokenSync(tempDir)).toBe("saved-token-2");
+      expect(resolveEffectiveBotToken(tempDir)).toBe("saved-token-2");
+      expect(getBotTokenStatus(tempDir)).toEqual({
+        hasToken: true,
+        source: "saved",
+      });
 
-    await clearSavedBotToken(tempDir);
-    expect(readSavedBotTokenSync(tempDir)).toBe("");
-    expect(resolveEffectiveBotToken(tempDir, "env-token-1")).toBe("env-token-1");
-    expect(getBotTokenStatus(tempDir, "env-token-1")).toEqual({
-      hasToken: true,
-      source: "env",
-    });
+      await clearSavedBotToken(tempDir);
+      expect(readSavedBotTokenSync(tempDir)).toBe("");
+      expect(resolveEffectiveBotToken(tempDir)).toBe("");
+      expect(getBotTokenStatus(tempDir)).toEqual({
+        hasToken: false,
+        source: "none",
+      });
+    } finally {
+      if (prevEnv === undefined) delete process.env.DISCORD_BOT_TOKEN;
+      else process.env.DISCORD_BOT_TOKEN = prevEnv;
+    }
   });
 
   it("rejects empty tokens when saving", async () => {

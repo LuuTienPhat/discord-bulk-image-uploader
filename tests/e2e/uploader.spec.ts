@@ -1,7 +1,16 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
+
+async function ensureBatchParamsExpanded(page: Page) {
+  const toggle = page.getByTestId("batch-params-toggle");
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  await expect(page.getByTestId("batch-params-content")).toBeVisible();
+}
 
 // Valid 1x1 Discord Blurple (#5865F2) PNG image bytes
 const TINY_PNG_BASE64 =
@@ -135,6 +144,7 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(page.getByTestId("start-upload-button")).toBeEnabled();
 
     // Configure quick batches with visible pause window
+    await ensureBatchParamsExpanded(page);
     await page.getByTestId("batch-size-input").fill("2");
     await page.getByTestId("upload-delay-input").fill("450");
 
@@ -229,7 +239,7 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(page.getByTestId("failed-batches-banner")).toBeHidden();
   });
 
-  test("validates default batchSize=10, manual batchSize (1-10 without 010), default maxFileSizeMb=10, and VI/EN language switching", async ({
+  test("validates collapsible batch params (default closed, batchSize=10, maxFileSizeMb=10, maxBatchPayloadMb=100, reset defaults), dynamic VI/EN title, no Localhost Only badge, and full settings.json persistence", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -237,17 +247,32 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    // Clear temp settings so defaults are verified cleanly
+    // Clear temp settings so fresh defaults are verified cleanly
     await fs.rm(path.resolve("./.tmp-e2e-data/settings.json"), { force: true });
 
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    // 0. Header has NO "Localhost Only" badge & title has NO "Local"
+    await expect(page.getByText("Localhost Only")).toHaveCount(0);
+    await expect(page).toHaveTitle(
+      "Discord Bulk Image Uploader - Bảng điều khiển",
+    );
+
+    // 1. Batch params dropdown starts CLOSED by default, opens on click, shows fresh defaults
+    const toggle = page.getByTestId("batch-params-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("batch-params-content")).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("batch-params-content")).toBeVisible();
 
     const batchInput = page.getByTestId("batch-size-input");
     const maxFileInput = page.getByTestId("max-file-size-input");
+    const maxBatchInput = page.getByTestId("max-batch-payload-input");
 
-    // 1. Verify fresh defaults: batchSize = 10 and maxFileSizeMb = 10
     await expect(batchInput).toHaveValue("10");
     await expect(maxFileInput).toHaveValue("10");
+    await expect(maxBatchInput).toHaveValue("100");
 
     // Clearing Max / Image (MB) and blurring restores default 10
     await maxFileInput.click();
@@ -285,13 +310,18 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await page.keyboard.press("ArrowUp");
     await expect(batchInput).toHaveValue("2");
 
-    // 3. Language switching VI -> EN -> persists across reload -> switch back to VI
+    // Edit Max / Batch (MB) to 75 to test settings.json persistence across restart
+    await maxBatchInput.fill("75");
+    await expect(maxBatchInput).toHaveValue("75");
+
+    // 3. Language switching VI -> EN updates document.title & persists via settings.json even if localStorage is wiped!
     await expect(page.locator("html")).toHaveAttribute("lang", "vi");
     await expect(page.getByText("1. Thư mục ảnh nguồn")).toBeVisible();
     await expect(page.getByTestId("tab-gallery")).toContainText("Thư viện ảnh");
 
     await page.getByTestId("language-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page).toHaveTitle("Discord Bulk Image Uploader - Dashboard");
     await expect(page.getByText("1. Source Image Folder")).toBeVisible();
     await expect(page.getByText("Images / Batch (1–10)")).toBeVisible();
     await expect(page.getByText("Max / Image (MB)")).toBeVisible();
@@ -302,15 +332,57 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
       "Dry-Run: ON",
     );
 
-    // Reload page and confirm English persists from localStorage
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.getByText("1. Source Image Folder")).toBeVisible();
+    // Toggle Live Log auto-scroll off to verify persistence too
+    await page.getByTestId("tab-logs").click();
+    await page.getByTestId("live-log-autoscroll-checkbox").uncheck();
 
-    // Switch back to Vietnamese cleanly
+    // Give serialized PUT /api/settings a brief moment, wipe localStorage (simulating Electron restart on a new port), and reload!
+    await page.waitForTimeout(250);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "networkidle" });
+
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page).toHaveTitle("Discord Bulk Image Uploader - Dashboard");
+    await expect(page.getByText("1. Source Image Folder")).toBeVisible();
+    await expect(page.getByTestId("batch-params-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(page.getByTestId("batch-size-input")).toHaveValue("2");
+    await expect(page.getByTestId("max-batch-payload-input")).toHaveValue("75");
+    await page.getByTestId("tab-logs").click();
+    await expect(
+      page.getByTestId("live-log-autoscroll-checkbox"),
+    ).not.toBeChecked();
+    await page.getByTestId("live-log-autoscroll-checkbox").check();
+
+    // Click Reset defaults -> restores all 6 numeric settings (batchSize=10, maxBatchPayloadMb=100)
+    await page.getByTestId("reset-batch-params-button").click();
+    await expect(page.getByTestId("batch-size-input")).toHaveValue("10");
+    await expect(page.getByTestId("max-file-size-input")).toHaveValue("10");
+    await expect(page.getByTestId("max-batch-payload-input")).toHaveValue(
+      "100",
+    );
+
+    // Collapse batch params dropdown & switch back to Vietnamese -> verify both persist cleanly
+    await page.getByTestId("batch-params-toggle").click();
+    await expect(page.getByTestId("batch-params-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     await page.getByTestId("language-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "vi");
-    await expect(page.getByText("1. Thư mục ảnh nguồn")).toBeVisible();
+    await expect(page).toHaveTitle(
+      "Discord Bulk Image Uploader - Bảng điều khiển",
+    );
+    await page.waitForTimeout(250);
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+    await expect(page.getByTestId("batch-params-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
 
     expect(consoleErrors).toEqual([]);
   });
@@ -326,6 +398,8 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
 
     await expect(page.getByTestId("gallery-grid")).toBeVisible();
     await expect(page.getByTestId("gallery-page-size-select")).toHaveValue("24");
+    // Bottom GalleryPagination MUST NOT show a duplicate per-page selector!
+    await expect(page.getByTestId("pagination-page-size")).toHaveCount(0);
     await expect(page.getByTestId("gallery-grid").locator("img")).toHaveCount(
       24,
     );
@@ -454,6 +528,7 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(page.getByTestId("gallery-grid")).toBeVisible();
 
     // 2. Stop button ("Dừng hẳn") closes ActiveBatchPreview completely and does NOT trigger power action
+    await ensureBatchParamsExpanded(page);
     await page.getByTestId("batch-size-input").fill("2");
     await page.getByTestId("upload-delay-input").fill("800");
     await page.getByTestId("post-upload-action-select").selectOption("sleep");
@@ -524,11 +599,12 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await page.reload();
     await expect(page.getByTestId("recent-folders-section")).toBeHidden();
 
-    // 2. Collapsible Live Batch Preview (persisted in localStorage, skips thumbnails when collapsed)
+    // 2. Collapsible Live Batch Preview (persisted in settings.json, skips thumbnails when collapsed)
     await page.getByTestId("folder-path-input").fill(fixtureDir);
     await page.getByTestId("scan-folder-button").click();
     await page.getByTestId("guild-select").selectOption("mock-guild-1");
     await page.getByTestId("channel-select").selectOption("mock-chan-101");
+    await ensureBatchParamsExpanded(page);
     await page.getByTestId("batch-size-input").fill("2");
     await page.getByTestId("upload-delay-input").fill("900");
 
@@ -552,12 +628,13 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
       timeout: 10_000,
     });
 
-    // Reload and start again -> collapsed preference persisted from localStorage
-    await page.reload();
+    // Reload and start again -> collapsed preference persisted from settings.json
+    await page.reload({ waitUntil: "networkidle" });
     await page.getByTestId("folder-path-input").fill(fixtureDir);
     await page.getByTestId("scan-folder-button").click();
     await page.getByTestId("guild-select").selectOption("mock-guild-1");
     await page.getByTestId("channel-select").selectOption("mock-chan-101");
+    await ensureBatchParamsExpanded(page);
     await page.getByTestId("batch-size-input").fill("2");
     await page.getByTestId("upload-delay-input").fill("500");
 
@@ -629,12 +706,21 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
       page.getByTestId("history-pagination-current-summary"),
     ).toHaveText("2/3", { timeout: 3000 });
 
-    // Switch page size 5 -> 10 -> resets cleanly to page 1/2 showing 10 items
+    // Switch page size 5 -> 10 -> resets cleanly to page 1/2 showing 10 items & persists across reload
     await page.getByTestId("history-pagination-page-size").selectOption("10");
     await expect(
       page.getByTestId("history-pagination-current-summary"),
     ).toHaveText("1/2");
     await expect(page.getByTestId("history-item")).toHaveCount(10);
+
+    await page.waitForTimeout(200);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByTestId("tab-history").click();
+    await expect(page.getByTestId("history-pagination-page-size")).toHaveValue(
+      "10",
+    );
+    await page.getByTestId("history-pagination-page-size").selectOption("5");
   });
 
   test("supports configurable Gallery size/density, Uploaded tab with moveToUploaded=false after Stop, Reload Reset, History inline Log Viewer, Footer, Back-to-Top, and /docs", async ({
@@ -679,8 +765,10 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
       "compact",
     );
 
-    // Persist across reload
-    await page.reload();
+    // Persist across reload EVEN after clearing localStorage (verifies settings.json persistence!)
+    await page.waitForTimeout(250);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "networkidle" });
     await expect(page.getByTestId("gallery-page-size-select")).toHaveValue("12");
     await expect(page.getByTestId("gallery-grid")).toHaveAttribute(
       "data-density",
@@ -731,6 +819,7 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
 
     await page.getByTestId("guild-select").selectOption("mock-guild-1");
     await page.getByTestId("channel-select").selectOption("mock-chan-101");
+    await ensureBatchParamsExpanded(page);
     await page.getByTestId("batch-size-input").fill("2");
     await page.getByTestId("upload-delay-input").fill("1000");
 
@@ -808,6 +897,7 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await page.getByTestId("tab-gallery").click();
     await page.getByTestId("guild-select").selectOption("mock-guild-1");
     await page.getByTestId("channel-select").selectOption("mock-chan-101");
+    await ensureBatchParamsExpanded(page);
     await page.getByTestId("batch-size-input").fill("2");
     await page.getByTestId("upload-delay-input").fill("1200");
     await page.getByTestId("start-upload-button").click();
@@ -844,12 +934,35 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
       /backdrop-blur/,
     );
 
-    // Search filter inside Docs Side Panel
-    await page.getByTestId("docs-drawer").getByTestId("docs-search-input").fill("429");
+    // Search filter + highlight inside Docs Side Panel
+    const docsDrawer = page.getByTestId("docs-drawer");
+    await docsDrawer.getByTestId("docs-search-input").fill("429");
     await expect(page.locator("#drawer-troubleshooting")).toBeVisible();
     await expect(page.locator("#drawer-bot-setup")).toBeHidden();
-    await page.getByTestId("docs-drawer").getByTestId("docs-search-input").fill("");
+    const highlights = docsDrawer.getByTestId("docs-search-highlight");
+    expect(await highlights.count()).toBeGreaterThan(0);
+    await expect(highlights.first()).toContainText("429");
+
+    await docsDrawer.getByTestId("docs-search-input").fill("");
     await expect(page.locator("#drawer-bot-setup")).toBeVisible();
+    await expect(highlights).toHaveCount(0);
+
+    // Back-to-Top button inside Docs Side Panel
+    const drawerScroll = page.getByTestId("docs-drawer-scroll");
+    const drawerBackToTop = page.getByTestId("docs-drawer-back-to-top");
+    await expect(drawerBackToTop).toHaveAttribute("aria-hidden", "true");
+    await drawerScroll.evaluate((el) => {
+      el.scrollTop = 900;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await expect(drawerBackToTop).toHaveAttribute("aria-hidden", "false");
+    await drawerBackToTop.click();
+    await expect
+      .poll(
+        async () => drawerScroll.evaluate((el) => Math.round(el.scrollTop)),
+        { timeout: 4000 },
+      )
+      .toBe(0);
 
     // Close Docs Side Panel cleanly via close button
     await page.getByTestId("docs-drawer-close").click();
@@ -891,13 +1004,24 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
 
     await docsPage.close();
 
-    // 9. Settings Side Panel (gear icon, blurred backdrop, 2 update modes persisted, check updates, storage info)
+    // 9. Settings Side Panel (gear icon, blurred backdrop, updated friendly copy, 2 update modes persisted, check updates, storage info)
     await page.getByTestId("settings-button").click();
     await expect(page.getByTestId("settings-drawer")).toBeVisible();
     await expect(page.getByTestId("settings-drawer-backdrop")).toHaveClass(
       /backdrop-blur/,
     );
-    await expect(page.getByTestId("settings-current-version")).toContainText("v1.");
+    await expect(page.getByTestId("settings-current-version")).toContainText(
+      "v1.1.0",
+    );
+    await expect(page.getByTestId("settings-drawer")).toContainText(
+      "Tự động tải dưới nền",
+    );
+    await expect(page.getByTestId("settings-drawer")).not.toContainText(
+      "Discord / VS Code",
+    );
+    await expect(page.getByTestId("settings-drawer")).not.toContainText(
+      ".blockmap",
+    );
     await expect(page.getByTestId("settings-data-dir")).toBeVisible();
     await expect(page.getByTestId("update-mode-ask")).toBeChecked();
 
@@ -916,26 +1040,62 @@ test.describe("Discord Bulk Image Uploader E2E", () => {
     await expect(page.getByTestId("settings-drawer")).toBeHidden();
 
     // Reload and confirm update preferences persisted in settings.json
-    await page.reload();
+    await page.reload({ waitUntil: "networkidle" });
     await page.getByTestId("settings-button").click();
     await expect(page.getByTestId("update-mode-auto")).toBeChecked();
     await expect(page.getByTestId("auto-check-updates-checkbox")).not.toBeChecked();
     // Restore default Mode 1 & autoCheck=true
     await page.getByTestId("update-mode-ask").check();
     await page.getByTestId("auto-check-updates-checkbox").check();
-    await page.getByTestId("settings-drawer-close").click();
 
-    // 10. In-app Bot Token modal opens, saves locally (mock mode), clears cleanly, and closes
-    await page.getByTestId("bot-token-settings-button").click();
+    // 10. Bot Token Modal navigation context + hiding input/save when saved + inline delete confirmation
+    // 10a. Opening from Settings Side Panel -> clicking Cancel or X returns to Settings Side Panel!
+    await page.getByTestId("settings-open-token-button").click();
+    await expect(page.getByTestId("settings-drawer")).toBeHidden();
+    await expect(page.getByTestId("bot-token-modal")).toBeVisible();
+    await page.getByTestId("bot-token-cancel-button").click();
+    await expect(page.getByTestId("bot-token-modal")).toBeHidden();
+    await expect(page.getByTestId("settings-drawer")).toBeVisible();
+
+    // 10b. Re-open from Settings, save token -> input & save button HIDE; delete requires confirmation
+    await page.getByTestId("settings-open-token-button").click();
     await expect(page.getByTestId("bot-token-modal")).toBeVisible();
     await page.getByTestId("bot-token-input").fill("Bot e2e-demo-token-12345");
     await page.getByTestId("bot-token-save-button").click();
     await expect(page.getByTestId("bot-token-success")).toBeVisible();
+    // When token is saved, input & Save button MUST be hidden!
+    await expect(page.getByTestId("bot-token-save-button")).toBeHidden();
+    await expect(page.getByTestId("bot-token-input")).toBeHidden();
     await expect(page.getByTestId("bot-token-clear-button")).toBeVisible();
+
+    // Click Remove -> confirmation prompt appears; clicking Keep preserves token
     await page.getByTestId("bot-token-clear-button").click();
+    await expect(page.getByTestId("bot-token-confirm-delete-box")).toBeVisible();
+    await page.getByTestId("bot-token-cancel-delete-button").click();
+    await expect(page.getByTestId("bot-token-confirm-delete-box")).toBeHidden();
+    await expect(page.getByTestId("bot-token-clear-button")).toBeVisible();
+    await expect(page.getByTestId("bot-token-save-button")).toBeHidden();
+
+    // Click Remove -> Confirm remove -> token deleted & input + Save button reappear
+    await page.getByTestId("bot-token-clear-button").click();
+    await page.getByTestId("bot-token-confirm-delete-button").click();
     await expect(page.getByTestId("bot-token-clear-button")).toBeHidden();
+    await expect(page.getByTestId("bot-token-input")).toBeVisible();
+    await expect(page.getByTestId("bot-token-save-button")).toBeVisible();
+
+    // Clicking X returns to Settings Side Panel (since opened from Settings)
     await page.getByTestId("bot-token-close-button").click();
     await expect(page.getByTestId("bot-token-modal")).toBeHidden();
+    await expect(page.getByTestId("settings-drawer")).toBeVisible();
+    await page.getByTestId("settings-drawer-close").click();
+    await expect(page.getByTestId("settings-drawer")).toBeHidden();
+
+    // 10c. Opening from main Header key button -> closing returns directly to Dashboard (Settings stays closed)
+    await page.getByTestId("bot-token-settings-button").click();
+    await expect(page.getByTestId("bot-token-modal")).toBeVisible();
+    await page.getByTestId("bot-token-close-button").click();
+    await expect(page.getByTestId("bot-token-modal")).toBeHidden();
+    await expect(page.getByTestId("settings-drawer")).toBeHidden();
 
     expect(consoleErrors).toEqual([]);
     expect(docsConsoleErrors).toEqual([]);

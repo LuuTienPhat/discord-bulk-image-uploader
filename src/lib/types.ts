@@ -260,6 +260,14 @@ export interface AppSettings {
   recentFolders: string[];
   updateMode: UpdateMode;
   autoCheckUpdates: boolean;
+  locale: "vi" | "en";
+  theme: "dark" | "light";
+  galleryPageSize: 12 | 24 | 36 | 48;
+  galleryDensity: "compact" | "standard" | "large";
+  previewCollapsed: boolean;
+  batchParamsExpanded: boolean;
+  historyPageSize: 5 | 10 | 20;
+  logAutoScroll: boolean;
 }
 
 export interface RunHistoryRecord {
@@ -290,7 +298,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   retryDelayMs: 10000,
   maxRetries: 3,
   maxFileSizeMb: 10,
-  maxBatchPayloadMb: 25,
+  maxBatchPayloadMb: 100,
   moveToUploaded: true,
   dryRun: false,
   lastFolderPath: "",
@@ -300,4 +308,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   recentFolders: [],
   updateMode: "ask",
   autoCheckUpdates: true,
+  locale: "vi",
+  theme: "dark",
+  galleryPageSize: 24,
+  galleryDensity: "standard",
+  previewCollapsed: false,
+  batchParamsExpanded: false,
+  historyPageSize: 5,
+  logAutoScroll: true,
 };

@@ -9,6 +9,31 @@ import {
 
 const MAX_RECENT_FOLDERS = 10;
 const MAX_HISTORY_RECORDS = 100;
+const VALID_GALLERY_PAGE_SIZES = [12, 24, 36, 48] as const;
+const VALID_HISTORY_PAGE_SIZES = [5, 10, 20] as const;
+
+function normalizeGalleryPageSize(raw: unknown): 12 | 24 | 36 | 48 {
+  const n = Number(raw);
+  return (VALID_GALLERY_PAGE_SIZES as readonly number[]).includes(n)
+    ? (n as 12 | 24 | 36 | 48)
+    : 24;
+}
+
+function normalizeHistoryPageSize(raw: unknown): 5 | 10 | 20 {
+  const n = Number(raw);
+  return (VALID_HISTORY_PAGE_SIZES as readonly number[]).includes(n)
+    ? (n as 5 | 10 | 20)
+    : 5;
+}
+
+function normalizeGalleryDensity(
+  raw: unknown,
+): "compact" | "standard" | "large" {
+  if (raw === "compact" || raw === "standard" || raw === "large") {
+    return raw;
+  }
+  return "standard";
+}
 
 export class JsonStore {
   private readonly dataDir: string;
@@ -61,6 +86,17 @@ export class JsonStore {
         typeof stored.autoCheckUpdates === "boolean"
           ? stored.autoCheckUpdates
           : true,
+      locale: stored.locale === "en" ? "en" : "vi",
+      theme: stored.theme === "light" ? "light" : "dark",
+      galleryPageSize: normalizeGalleryPageSize(stored.galleryPageSize),
+      galleryDensity: normalizeGalleryDensity(stored.galleryDensity),
+      previewCollapsed: Boolean(stored.previewCollapsed),
+      batchParamsExpanded: Boolean(stored.batchParamsExpanded),
+      historyPageSize: normalizeHistoryPageSize(stored.historyPageSize),
+      logAutoScroll:
+        typeof stored.logAutoScroll === "boolean"
+          ? stored.logAutoScroll
+          : true,
     };
   }
 
@@ -93,7 +129,7 @@ export class JsonStore {
         200,
         Math.max(
           1,
-          Number(partial.maxBatchPayloadMb ?? current.maxBatchPayloadMb) || 25,
+          Number(partial.maxBatchPayloadMb ?? current.maxBatchPayloadMb) || 100,
         ),
       ),
       updateMode:
@@ -102,6 +138,29 @@ export class JsonStore {
         typeof partial.autoCheckUpdates === "boolean"
           ? partial.autoCheckUpdates
           : current.autoCheckUpdates,
+      locale: (partial.locale ?? current.locale) === "en" ? "en" : "vi",
+      theme: (partial.theme ?? current.theme) === "light" ? "light" : "dark",
+      galleryPageSize: normalizeGalleryPageSize(
+        partial.galleryPageSize ?? current.galleryPageSize,
+      ),
+      galleryDensity: normalizeGalleryDensity(
+        partial.galleryDensity ?? current.galleryDensity,
+      ),
+      previewCollapsed:
+        typeof partial.previewCollapsed === "boolean"
+          ? partial.previewCollapsed
+          : current.previewCollapsed,
+      batchParamsExpanded:
+        typeof partial.batchParamsExpanded === "boolean"
+          ? partial.batchParamsExpanded
+          : current.batchParamsExpanded,
+      historyPageSize: normalizeHistoryPageSize(
+        partial.historyPageSize ?? current.historyPageSize,
+      ),
+      logAutoScroll:
+        typeof partial.logAutoScroll === "boolean"
+          ? partial.logAutoScroll
+          : current.logAutoScroll,
     };
     await this.writeJsonAtomic(this.settingsPath, merged);
     return merged;

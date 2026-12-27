@@ -169,7 +169,8 @@ export class DiscordRestClient implements DiscordTransport {
         connected: false,
         mockMode: false,
         hasToken: false,
-        error: "Chưa cấu hình DISCORD_BOT_TOKEN trong file .env.local.",
+        error:
+          "Chưa cấu hình Discord Bot Token. Hãy mở Cài đặt (⚙️) → Cài đặt / Đổi Token để cấu hình.",
       };
     }
 

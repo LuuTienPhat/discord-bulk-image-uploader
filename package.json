@@ -1,6 +1,6 @@
 {
   "name": "discord-bulk-image-uploader",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "author": "Phat Luu",
   "description": "Local Next.js + Electron desktop dashboard for bulk-uploading local folder images to Discord channels via REST API v10",

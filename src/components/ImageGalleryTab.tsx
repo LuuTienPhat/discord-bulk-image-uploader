@@ -253,18 +253,13 @@ export function ImageGalleryTab({
             })}
           </div>
 
-          {/* Enhanced 3-Part Pagination (Horizontal Strip + Vertical Combobox + Auto-Jump Input + Per-Page Selector) */}
+          {/* Enhanced 3-Part Pagination (Horizontal Strip + Vertical Combobox + Auto-Jump Input) */}
           <GalleryPagination
             locale={locale}
             currentPage={scanPage.page}
             totalPages={scanPage.totalPages}
             visibleCount={scanPage.items.length}
             totalFiltered={scanPage.totalFiltered}
-            pageSize={pageSize}
-            pageSizeOptions={[...GALLERY_PAGE_SIZE_OPTIONS]}
-            onPageSizeChange={(next) =>
-              onPageSizeChange(next as GalleryPageSize)
-            }
             onPageChange={onPageChange}
           />
         </>

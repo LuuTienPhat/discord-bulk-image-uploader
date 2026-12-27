@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { History, Images, Terminal } from "lucide-react";
 import {
+  AppSettings,
   AppUpdateState,
   DEFAULT_APP_SETTINGS,
   DesktopAppBridge,
@@ -60,9 +61,11 @@ declare global {
   }
 }
 
+const PREVIEW_COLLAPSED_STORAGE_KEY = "discord-uploader-preview-collapsed";
+
 const INITIAL_UPDATE_STATE: AppUpdateState = {
   status: "idle",
-  currentVersion: "1.0.0",
+  currentVersion: "1.1.0",
   latestVersion: null,
   releaseUrl: null,
   percent: 0,
@@ -105,10 +108,32 @@ const INITIAL_SNAPSHOT: UploadJobSnapshot = {
 };
 
 export function DashboardClient() {
-  // Language & Theme state (synchronized across HeaderBar and SettingsDrawer)
+  // Language & Theme state (synchronized across HeaderBar, SettingsDrawer & settings.json)
   const [locale, setLocale] = useState<Locale>("vi");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const t = MESSAGES[locale];
+
+  // Track preference keys already changed by the user in this session so slow initial GET /api/settings never clobbers them
+  const userTouchedPrefsRef = useRef<Set<string>>(new Set());
+  // Serialized PUT /api/settings queue so rapid changes never race
+  const settingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const persistSettings = useCallback((partial: Partial<AppSettings>) => {
+    settingsSaveQueueRef.current = settingsSaveQueueRef.current
+      .then(async () => {
+        await fetch("/api/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(partial),
+        });
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // Sync browser tab / Electron window title dynamically when language changes
+  useEffect(() => {
+    document.title = t.appPageTitle;
+  }, [t.appPageTitle]);
 
   useEffect(() => {
     try {
@@ -123,6 +148,7 @@ export function DashboardClient() {
   }, []);
 
   const handleSelectLocale = (next: Locale) => {
+    userTouchedPrefsRef.current.add("locale");
     setLocale(next);
     document.documentElement.lang = next;
     try {
@@ -130,6 +156,7 @@ export function DashboardClient() {
     } catch {
       // ignore storage errors
     }
+    persistSettings({ locale: next });
   };
 
   const handleToggleLocale = () => {
@@ -137,6 +164,7 @@ export function DashboardClient() {
   };
 
   const handleSelectTheme = (next: "dark" | "light") => {
+    userTouchedPrefsRef.current.add("theme");
     setTheme(next);
     if (next === "dark") {
       document.documentElement.classList.add("dark");
@@ -148,6 +176,7 @@ export function DashboardClient() {
     } catch {
       // ignore storage errors
     }
+    persistSettings({ theme: next });
   };
 
   const handleToggleTheme = () => {
@@ -186,14 +215,15 @@ export function DashboardClient() {
   const [recentFolders, setRecentFolders] = useState<string[]>([]);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [tokenModalOrigin, setTokenModalOrigin] = useState<
+    "header" | "settings"
+  >("header");
   const [docsDrawerOpen, setDocsDrawerOpen] = useState(false);
   const [docsInitialSection, setDocsInitialSection] = useState<string | null>(
     null,
   );
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
-  const [tokenSource, setTokenSource] = useState<"saved" | "env" | "none">(
-    "none",
-  );
+  const [tokenSource, setTokenSource] = useState<"saved" | "none">("none");
   const [appDataDir, setAppDataDir] = useState("");
   const [canOpenDataDir, setCanOpenDataDir] = useState(false);
 
@@ -241,6 +271,18 @@ export function DashboardClient() {
   );
   const [moveToUploaded, setMoveToUploaded] = useState(
     DEFAULT_APP_SETTINGS.moveToUploaded,
+  );
+  const [previewCollapsed, setPreviewCollapsed] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.previewCollapsed,
+  );
+  const [batchParamsExpanded, setBatchParamsExpanded] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.batchParamsExpanded,
+  );
+  const [historyPageSize, setHistoryPageSize] = useState<5 | 10 | 20>(
+    DEFAULT_APP_SETTINGS.historyPageSize,
+  );
+  const [logAutoScroll, setLogAutoScroll] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.logAutoScroll,
   );
   // Always defaults to "none" on mount for safety (never accidentally shuts down PC on reload)
   const [postUploadAction, setPostUploadAction] =
@@ -526,6 +568,9 @@ export function DashboardClient() {
       galleryPageSizeRef.current = initialPageSize;
       setGalleryPageSize(initialPageSize);
       setGalleryDensity(savedDensity);
+      if (localStorage.getItem(PREVIEW_COLLAPSED_STORAGE_KEY) === "true") {
+        setPreviewCollapsed(true);
+      }
     } catch {
       // ignore storage errors
     }
@@ -551,24 +596,109 @@ export function DashboardClient() {
           if (active) setSseReady(true);
         }
 
-        const res = await fetch("/api/settings");
+        const res = await fetch("/api/settings", { cache: "no-store" });
         const json = res.ok ? await res.json() : null;
-        const s = json?.settings ?? DEFAULT_APP_SETTINGS;
+        const s = (json?.settings ?? DEFAULT_APP_SETTINGS) as AppSettings;
         if (!active) return;
 
-        setBatchSize(s.batchSize);
-        setUploadDelayMs(s.uploadDelayMs);
-        setRetryDelayMs(s.retryDelayMs);
-        setMaxRetries(s.maxRetries);
-        setMaxFileSizeMb(s.maxFileSizeMb);
-        setMaxBatchPayloadMb(s.maxBatchPayloadMb);
-        setMoveToUploaded(s.moveToUploaded);
-        setDryRun(s.dryRun);
+        const touched = userTouchedPrefsRef.current;
+
+        if (!touched.has("batchSize")) setBatchSize(s.batchSize);
+        if (!touched.has("uploadDelayMs")) setUploadDelayMs(s.uploadDelayMs);
+        if (!touched.has("retryDelayMs")) setRetryDelayMs(s.retryDelayMs);
+        if (!touched.has("maxRetries")) setMaxRetries(s.maxRetries);
+        if (!touched.has("maxFileSizeMb")) setMaxFileSizeMb(s.maxFileSizeMb);
+        if (!touched.has("maxBatchPayloadMb"))
+          setMaxBatchPayloadMb(s.maxBatchPayloadMb);
+        if (!touched.has("moveToUploaded")) setMoveToUploaded(s.moveToUploaded);
+        if (!touched.has("dryRun")) setDryRun(s.dryRun);
         setRecentFolders(s.recentFolders ?? []);
-        setUpdateMode(s.updateMode === "auto" ? "auto" : "ask");
-        setAutoCheckUpdates(
-          typeof s.autoCheckUpdates === "boolean" ? s.autoCheckUpdates : true,
-        );
+        if (!touched.has("updateMode"))
+          setUpdateMode(s.updateMode === "auto" ? "auto" : "ask");
+        if (!touched.has("autoCheckUpdates")) {
+          setAutoCheckUpdates(
+            typeof s.autoCheckUpdates === "boolean" ? s.autoCheckUpdates : true,
+          );
+        }
+
+        // Hydrate persisted UI preferences from settings.json (survives Electron restarts & port changes)
+        if (!touched.has("locale")) {
+          const persistedLocale: Locale = s.locale === "en" ? "en" : "vi";
+          setLocale(persistedLocale);
+          document.documentElement.lang = persistedLocale;
+          try {
+            localStorage.setItem(LANGUAGE_STORAGE_KEY, persistedLocale);
+          } catch {
+            // ignore
+          }
+        }
+        if (!touched.has("theme")) {
+          const persistedTheme: "dark" | "light" =
+            s.theme === "light" ? "light" : "dark";
+          setTheme(persistedTheme);
+          if (persistedTheme === "dark") {
+            document.documentElement.classList.add("dark");
+          } else {
+            document.documentElement.classList.remove("dark");
+          }
+          try {
+            localStorage.setItem("discord-uploader-theme", persistedTheme);
+          } catch {
+            // ignore
+          }
+        }
+
+        let effectivePageSize: GalleryPageSize = initialPageSize;
+        if (!touched.has("galleryPageSize")) {
+          effectivePageSize = normalizeGalleryPageSize(s.galleryPageSize);
+          galleryPageSizeRef.current = effectivePageSize;
+          setGalleryPageSize(effectivePageSize);
+          try {
+            localStorage.setItem(
+              GALLERY_PAGE_SIZE_STORAGE_KEY,
+              String(effectivePageSize),
+            );
+          } catch {
+            // ignore
+          }
+        }
+        if (!touched.has("galleryDensity")) {
+          const persistedDensity = normalizeGalleryDensity(s.galleryDensity);
+          setGalleryDensity(persistedDensity);
+          try {
+            localStorage.setItem(GALLERY_DENSITY_STORAGE_KEY, persistedDensity);
+          } catch {
+            // ignore
+          }
+        }
+        if (!touched.has("previewCollapsed")) {
+          const collapsedPref = Boolean(s.previewCollapsed);
+          setPreviewCollapsed(collapsedPref);
+          try {
+            localStorage.setItem(
+              PREVIEW_COLLAPSED_STORAGE_KEY,
+              String(collapsedPref),
+            );
+          } catch {
+            // ignore
+          }
+        }
+        if (!touched.has("batchParamsExpanded")) {
+          setBatchParamsExpanded(Boolean(s.batchParamsExpanded));
+        }
+        if (!touched.has("historyPageSize")) {
+          const histSize: 5 | 10 | 20 =
+            s.historyPageSize === 10 || s.historyPageSize === 20
+              ? s.historyPageSize
+              : 5;
+          setHistoryPageSize(histSize);
+        }
+        if (!touched.has("logAutoScroll")) {
+          setLogAutoScroll(
+            typeof s.logAutoScroll === "boolean" ? s.logAutoScroll : true,
+          );
+        }
+
         const folderInputFocused =
           typeof document !== "undefined" &&
           document.activeElement?.getAttribute("data-testid") ===
@@ -590,7 +720,8 @@ export function DashboardClient() {
             if (info.version) {
               setUpdateState((prev) => ({
                 ...prev,
-                currentVersion: prev.currentVersion === "1.0.0" ? info.version! : prev.currentVersion,
+                currentVersion:
+                  prev.status === "idle" ? info.version! : prev.currentVersion,
               }));
             }
           })
@@ -598,8 +729,10 @@ export function DashboardClient() {
 
         fetch("/api/discord/token", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
-          .then((tok: { source?: "saved" | "env" | "none" } | null) => {
-            if (active && tok?.source) setTokenSource(tok.source);
+          .then((tok: { source?: string } | null) => {
+            if (active && tok) {
+              setTokenSource(tok.source === "saved" ? "saved" : "none");
+            }
           })
           .catch(() => undefined);
 
@@ -632,7 +765,7 @@ export function DashboardClient() {
           await scanFolder({
             pathOverride: s.lastFolderPath,
             page: 1,
-            pageSize: initialPageSize,
+            pageSize: effectivePageSize,
             maxMb: s.maxFileSizeMb,
           });
         }
@@ -710,32 +843,26 @@ export function DashboardClient() {
     try {
       const res = await fetch("/api/discord/token", { cache: "no-store" });
       if (!res.ok) return;
-      const json = (await res.json()) as { source?: "saved" | "env" | "none" };
-      if (json.source) setTokenSource(json.source);
+      const json = (await res.json()) as { source?: string };
+      setTokenSource(json.source === "saved" ? "saved" : "none");
     } catch {
       // ignore
     }
   }, []);
 
   const handleUpdateModeChange = async (nextMode: UpdateMode) => {
+    userTouchedPrefsRef.current.add("updateMode");
     setUpdateMode(nextMode);
-    await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ updateMode: nextMode }),
-    }).catch(() => undefined);
+    persistSettings({ updateMode: nextMode });
     await window.desktopApp?.updater
       ?.syncPrefs({ updateMode: nextMode, autoCheckUpdates })
       .catch(() => undefined);
   };
 
   const handleAutoCheckUpdatesChange = async (enabled: boolean) => {
+    userTouchedPrefsRef.current.add("autoCheckUpdates");
     setAutoCheckUpdates(enabled);
-    await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ autoCheckUpdates: enabled }),
-    }).catch(() => undefined);
+    persistSettings({ autoCheckUpdates: enabled });
     await window.desktopApp?.updater
       ?.syncPrefs({ updateMode, autoCheckUpdates: enabled })
       .catch(() => undefined);
@@ -837,6 +964,7 @@ export function DashboardClient() {
   }, [galleryPage, galleryPageSize, statusFilter, searchQuery]);
 
   const handleGalleryPageSizeChange = (next: GalleryPageSize) => {
+    userTouchedPrefsRef.current.add("galleryPageSize");
     galleryPageSizeRef.current = next;
     setGalleryPageSize(next);
     setGalleryPage(1);
@@ -845,26 +973,82 @@ export function DashboardClient() {
     } catch {
       // ignore storage errors
     }
+    persistSettings({ galleryPageSize: next });
   };
 
   const handleGalleryDensityChange = (next: GalleryDensity) => {
+    userTouchedPrefsRef.current.add("galleryDensity");
     setGalleryDensity(next);
     try {
       localStorage.setItem(GALLERY_DENSITY_STORAGE_KEY, next);
     } catch {
       // ignore storage errors
     }
+    persistSettings({ galleryDensity: next });
+  };
+
+  const handleTogglePreviewCollapsed = () => {
+    userTouchedPrefsRef.current.add("previewCollapsed");
+    setPreviewCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PREVIEW_COLLAPSED_STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      persistSettings({ previewCollapsed: next });
+      return next;
+    });
+  };
+
+  const handleToggleBatchParamsExpanded = () => {
+    userTouchedPrefsRef.current.add("batchParamsExpanded");
+    setBatchParamsExpanded((prev) => {
+      const next = !prev;
+      persistSettings({ batchParamsExpanded: next });
+      return next;
+    });
+  };
+
+  const handleResetBatchParams = () => {
+    const defaults = {
+      batchSize: DEFAULT_APP_SETTINGS.batchSize,
+      uploadDelayMs: DEFAULT_APP_SETTINGS.uploadDelayMs,
+      retryDelayMs: DEFAULT_APP_SETTINGS.retryDelayMs,
+      maxRetries: DEFAULT_APP_SETTINGS.maxRetries,
+      maxFileSizeMb: DEFAULT_APP_SETTINGS.maxFileSizeMb,
+      maxBatchPayloadMb: DEFAULT_APP_SETTINGS.maxBatchPayloadMb,
+    };
+    for (const k of Object.keys(defaults)) {
+      userTouchedPrefsRef.current.add(k);
+    }
+    setBatchSize(defaults.batchSize);
+    setUploadDelayMs(defaults.uploadDelayMs);
+    setRetryDelayMs(defaults.retryDelayMs);
+    setMaxRetries(defaults.maxRetries);
+    setMaxFileSizeMb(defaults.maxFileSizeMb);
+    setMaxBatchPayloadMb(defaults.maxBatchPayloadMb);
+    persistSettings(defaults);
+  };
+
+  const handleHistoryPageSizeChange = (next: 5 | 10 | 20) => {
+    userTouchedPrefsRef.current.add("historyPageSize");
+    setHistoryPageSize(next);
+    persistSettings({ historyPageSize: next });
+  };
+
+  const handleLogAutoScrollChange = (next: boolean) => {
+    userTouchedPrefsRef.current.add("logAutoScroll");
+    setLogAutoScroll(next);
+    persistSettings({ logAutoScroll: next });
   };
 
   const handleToggleDryRun = async (next: boolean) => {
+    userTouchedPrefsRef.current.add("dryRun");
     setDryRun(next);
     setManualVerifiedChannel(null);
     setManualError(null);
-    await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dryRun: next }),
-    }).catch(() => undefined);
+    persistSettings({ dryRun: next });
     await loadDiscordInfo(next);
   };
 
@@ -913,27 +1097,35 @@ export function DashboardClient() {
     key: K,
     value: K extends "moveToUploaded" ? boolean : number,
   ) => {
+    userTouchedPrefsRef.current.add(key);
     switch (key) {
       case "batchSize":
         setBatchSize(value as number);
+        persistSettings({ batchSize: value as number });
         break;
       case "uploadDelayMs":
         setUploadDelayMs(value as number);
+        persistSettings({ uploadDelayMs: value as number });
         break;
       case "retryDelayMs":
         setRetryDelayMs(value as number);
+        persistSettings({ retryDelayMs: value as number });
         break;
       case "maxRetries":
         setMaxRetries(value as number);
+        persistSettings({ maxRetries: value as number });
         break;
       case "maxFileSizeMb":
         setMaxFileSizeMb(value as number);
+        persistSettings({ maxFileSizeMb: value as number });
         break;
       case "maxBatchPayloadMb":
         setMaxBatchPayloadMb(value as number);
+        persistSettings({ maxBatchPayloadMb: value as number });
         break;
       case "moveToUploaded":
         setMoveToUploaded(value as boolean);
+        persistSettings({ moveToUploaded: value as boolean });
         break;
     }
   };
@@ -1062,7 +1254,10 @@ export function DashboardClient() {
         hasUpdateNotification={hasUpdateNotification}
         onToggleDryRun={(next) => void handleToggleDryRun(next)}
         onRefreshBot={() => void loadDiscordInfo(dryRun || globalMockMode)}
-        onOpenTokenModal={() => setTokenModalOpen(true)}
+        onOpenTokenModal={() => {
+          setTokenModalOrigin("header");
+          setTokenModalOpen(true);
+        }}
         onOpenDocs={() => {
           setDocsInitialSection(null);
           setDocsDrawerOpen(true);
@@ -1171,6 +1366,9 @@ export function DashboardClient() {
             maxRetries={maxRetries}
             maxFileSizeMb={maxFileSizeMb}
             maxBatchPayloadMb={maxBatchPayloadMb}
+            batchParamsExpanded={batchParamsExpanded}
+            onToggleBatchParamsExpanded={handleToggleBatchParamsExpanded}
+            onResetBatchParams={handleResetBatchParams}
             moveToUploaded={moveToUploaded}
             postUploadAction={postUploadAction}
             onPostUploadActionChange={setPostUploadAction}
@@ -1197,6 +1395,8 @@ export function DashboardClient() {
             <ActiveBatchPreview
               locale={locale}
               snapshot={snapshot}
+              collapsed={previewCollapsed}
+              onToggleCollapsed={handleTogglePreviewCollapsed}
               onRetryFailed={() => void sendControl("retry-failed")}
               retrying={submittingAction}
             />
@@ -1301,10 +1501,17 @@ export function DashboardClient() {
                     locale={locale}
                     logs={snapshot.recentLogs}
                     logFileName={snapshot.logFileName}
+                    autoScroll={logAutoScroll}
+                    onAutoScrollChange={handleLogAutoScrollChange}
                   />
                 )}
                 {activeTab === "history" && (
-                  <HistoryTab locale={locale} history={history} />
+                  <HistoryTab
+                    locale={locale}
+                    history={history}
+                    pageSize={historyPageSize}
+                    onPageSizeChange={handleHistoryPageSizeChange}
+                  />
                 )}
               </div>
             </section>
@@ -1331,12 +1538,22 @@ export function DashboardClient() {
       <BotTokenModal
         locale={locale}
         open={tokenModalOpen}
-        onClose={() => setTokenModalOpen(false)}
+        initialSource={tokenSource}
+        onClose={() => {
+          setTokenModalOpen(false);
+          if (tokenModalOrigin === "settings") {
+            setTokenModalOrigin("header");
+            void refreshTokenSource();
+            setSettingsDrawerOpen(true);
+          }
+        }}
         onTokenUpdated={() => {
           void refreshTokenSource();
           void loadDiscordInfo(dryRun || globalMockMode);
         }}
         onOpenBotDocs={() => {
+          setTokenModalOrigin("header");
+          setTokenModalOpen(false);
           setDocsInitialSection("bot-setup");
           setDocsDrawerOpen(true);
         }}
@@ -1369,7 +1586,10 @@ export function DashboardClient() {
         onInstallUpdate={() => void handleInstallUpdate()}
         tokenSource={tokenSource}
         isJobActive={isJobActive}
-        onOpenTokenModal={() => setTokenModalOpen(true)}
+        onOpenTokenModal={() => {
+          setTokenModalOrigin("settings");
+          setTokenModalOpen(true);
+        }}
         dataDir={appDataDir}
         canOpenDataDir={canOpenDataDir}
         onOpenDataDir={() => void window.desktopApp?.openDataDir?.()}

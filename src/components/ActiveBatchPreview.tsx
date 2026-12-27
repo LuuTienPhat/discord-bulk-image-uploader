@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,11 +15,11 @@ import { UploadJobSnapshot } from "@/lib/types";
 import { buildThumbnailUrl, formatBytes } from "@/lib/client/format";
 import { Locale, MESSAGES } from "@/lib/client/i18n";
 
-const PREVIEW_COLLAPSED_STORAGE_KEY = "discord-uploader-preview-collapsed";
-
 interface ActiveBatchPreviewProps {
   locale: Locale;
   snapshot: UploadJobSnapshot;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
   onRetryFailed: () => void;
   retrying: boolean;
 }
@@ -28,33 +27,11 @@ interface ActiveBatchPreviewProps {
 export function ActiveBatchPreview({
   locale,
   snapshot,
+  collapsed,
+  onToggleCollapsed,
   onRetryFailed,
   retrying,
 }: ActiveBatchPreviewProps) {
-  const [collapsed, setCollapsed] = useState(false);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(PREVIEW_COLLAPSED_STORAGE_KEY);
-      if (saved === "true") {
-        setCollapsed(true);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(PREVIEW_COLLAPSED_STORAGE_KEY, String(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
 
   const batch = snapshot.currentBatch;
   const folderPath = snapshot.config?.folderPath ?? "";
@@ -164,7 +141,7 @@ export function ActiveBatchPreview({
                 title={
                   collapsed ? t.expandPreviewTitle : t.collapsePreviewTitle
                 }
-                onClick={toggleCollapsed}
+                onClick={onToggleCollapsed}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-[#5865F2] hover:text-[#5865F2] dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-300 dark:hover:text-indigo-300"
               >
                 {collapsed ? (

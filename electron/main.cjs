@@ -18,6 +18,7 @@ try {
 const RELEASES_PAGE_URL =
   "https://github.com/LuuTienPhat/discord-bulk-image-uploader/releases";
 const SMOKE_TEST = process.env.ELECTRON_SMOKE_TEST === "1";
+const PREFERRED_PORT = 47832;
 
 let mainWindow = null;
 let serverProcess = null;
@@ -117,58 +118,25 @@ function applyUpdaterPrefs(nextPrefs) {
   }
 }
 
-function parseEnvFile(filePath) {
-  const result = {};
-  try {
-    const raw = fs.readFileSync(filePath, "utf8");
-    for (const rawLine of raw.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("#")) continue;
-      const eqIdx = line.indexOf("=");
-      if (eqIdx <= 0) continue;
-      const key = line.slice(0, eqIdx).trim();
-      let val = line.slice(eqIdx + 1).trim();
-      if (
-        (val.startsWith('"') && val.endsWith('"')) ||
-        (val.startsWith("'") && val.endsWith("'"))
-      ) {
-        val = val.slice(1, -1);
-      }
-      if (key) result[key] = val;
-    }
-  } catch {
-    // file absent or unreadable
-  }
-  return result;
-}
-
-function loadOptionalEnv(storageRoot) {
-  const merged = {};
-  const exeDir = app.isPackaged ? path.dirname(process.execPath) : "";
-  const candidates = [
-    path.join(storageRoot, ".env"),
-    path.join(storageRoot, ".env.local"),
-    ...(exeDir
-      ? [path.join(exeDir, ".env"), path.join(exeDir, ".env.local")]
-      : []),
-  ];
-  for (const filePath of candidates) {
-    Object.assign(merged, parseEnvFile(filePath));
-  }
-  return merged;
-}
-
-function findFreePort() {
+function listenOnPort(port) {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.unref();
     srv.on("error", reject);
-    srv.listen(0, "127.0.0.1", () => {
+    srv.listen(port, "127.0.0.1", () => {
       const addr = srv.address();
-      const port = typeof addr === "object" && addr ? addr.port : 3000;
-      srv.close(() => resolve(port));
+      const boundPort = typeof addr === "object" && addr ? addr.port : port;
+      srv.close(() => resolve(boundPort));
     });
   });
+}
+
+async function findPreferredOrFreePort(preferredPort) {
+  try {
+    return await listenOnPort(preferredPort);
+  } catch {
+    return listenOnPort(0);
+  }
 }
 
 function httpGetStatus(url) {
@@ -294,8 +262,7 @@ async function startEmbeddedServer(storageRoot) {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(logsDir, { recursive: true });
 
-  const fileEnv = loadOptionalEnv(storageRoot);
-  serverPort = await findFreePort();
+  serverPort = await findPreferredOrFreePort(PREFERRED_PORT);
   const baseUrl = `http://127.0.0.1:${serverPort}`;
 
   const logPath = path.join(logsDir, "electron-server.log");
@@ -306,7 +273,6 @@ async function startEmbeddedServer(storageRoot) {
 
   // Use Electron's built-in Node.js runtime via ELECTRON_RUN_AS_NODE=1
   const childEnv = {
-    ...fileEnv,
     ...process.env,
     ELECTRON_RUN_AS_NODE: "1",
     NODE_ENV: "production",
@@ -315,6 +281,7 @@ async function startEmbeddedServer(storageRoot) {
     APP_DATA_DIR: dataDir,
     APP_LOGS_DIR: logsDir,
   };
+  delete childEnv.DISCORD_BOT_TOKEN;
 
   serverProcess = spawn(process.execPath, [serverScript], {
     cwd: standaloneDir,

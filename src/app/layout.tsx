@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Discord Bulk Image Uploader — Bảng Điều Khiển Local",
+  title: "Discord Bulk Image Uploader - Bảng điều khiển",
   description:
-    "Ứng dụng web nội bộ giúp tải hàng nghìn ảnh từ máy tính lên kênh Discord trực quan, an toàn và tiết kiệm thời gian.",
+    "Ứng dụng giúp tải hàng nghìn ảnh từ máy tính lên kênh Discord trực quan, an toàn và tiết kiệm thời gian.",
 };
 
 const THEME_INIT_SCRIPT = `

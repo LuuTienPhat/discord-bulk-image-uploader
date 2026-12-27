@@ -9,6 +9,8 @@ interface LiveLogTabProps {
   locale: Locale;
   logs: LogEntry[];
   logFileName: string | null;
+  autoScroll: boolean;
+  onAutoScrollChange: (next: boolean) => void;
 }
 
 const LEVEL_STYLES: Record<LogLevel, string> = {
@@ -18,9 +20,14 @@ const LEVEL_STYLES: Record<LogLevel, string> = {
   error: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
 };
 
-export function LiveLogTab({ locale, logs, logFileName }: LiveLogTabProps) {
+export function LiveLogTab({
+  locale,
+  logs,
+  logFileName,
+  autoScroll,
+  onAutoScrollChange,
+}: LiveLogTabProps) {
   const [levelFilter, setLevelFilter] = useState<"all" | LogLevel>("all");
-  const [autoScroll, setAutoScroll] = useState(true);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const t = MESSAGES[locale];
 
@@ -60,8 +67,9 @@ export function LiveLogTab({ locale, logs, logFileName }: LiveLogTabProps) {
           <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
             <input
               type="checkbox"
+              data-testid="live-log-autoscroll-checkbox"
               checked={autoScroll}
-              onChange={(e) => setAutoScroll(e.target.checked)}
+              onChange={(e) => onAutoScrollChange(e.target.checked)}
               className="h-3.5 w-3.5 accent-[#5865F2]"
             />
             {t.logAutoScroll}

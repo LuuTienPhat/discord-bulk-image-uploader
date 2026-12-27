@@ -29,6 +29,7 @@ export function DocsClient() {
   const docs = DOCS_CONTENT[locale];
 
   useEffect(() => {
+    let active = true;
     try {
       const savedLocale = normalizeLocale(
         localStorage.getItem(LANGUAGE_STORAGE_KEY),
@@ -40,7 +41,29 @@ export function DocsClient() {
     }
     const isDark = document.documentElement.classList.contains("dark");
     setTheme(isDark ? "dark" : "light");
+
+    // Also hydrate persisted locale & theme from settings.json (%APPDATA%)
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { settings?: { locale?: Locale; theme?: "dark" | "light" } } | null) => {
+        if (!active || !json?.settings) return;
+        const nextLocale = normalizeLocale(json.settings.locale);
+        setLocale(nextLocale);
+        document.documentElement.lang = nextLocale;
+        const nextTheme = json.settings.theme === "light" ? "light" : "dark";
+        setTheme(nextTheme);
+        document.documentElement.classList.toggle("dark", nextTheme === "dark");
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
   }, []);
+
+  useEffect(() => {
+    document.title = t.docsPageTitle;
+  }, [t.docsPageTitle]);
 
   const handleToggleLocale = () => {
     const next: Locale = locale === "vi" ? "en" : "vi";
@@ -51,6 +74,11 @@ export function DocsClient() {
     } catch {
       // ignore storage errors
     }
+    void fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ locale: next }),
+    }).catch(() => undefined);
   };
 
   const handleToggleTheme = () => {
@@ -66,6 +94,11 @@ export function DocsClient() {
     } catch {
       // ignore storage errors
     }
+    void fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme: next }),
+    }).catch(() => undefined);
   };
 
   return (

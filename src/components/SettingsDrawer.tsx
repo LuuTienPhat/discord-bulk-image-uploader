@@ -40,7 +40,7 @@ interface SettingsDrawerProps {
   onDownloadUpdate: () => void;
   onInstallUpdate: () => void;
   // Token & Storage
-  tokenSource: "saved" | "env" | "none";
+  tokenSource: "saved" | "none";
   isJobActive: boolean;
   onOpenTokenModal: () => void;
   dataDir: string;
@@ -382,9 +382,7 @@ export function SettingsDrawer({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {tokenSource === "saved"
                 ? t.botTokenStatusSaved
-                : tokenSource === "env"
-                  ? t.botTokenStatusEnv
-                  : t.botTokenStatusNone}
+                : t.botTokenStatusNone}
             </p>
             <button
               type="button"

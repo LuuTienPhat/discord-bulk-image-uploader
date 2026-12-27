@@ -2,6 +2,7 @@
 
 import {
   CheckCircle2,
+  ChevronDown,
   FolderOpen,
   FolderTree,
   Hash,
@@ -82,6 +83,9 @@ interface ConfigSidebarProps {
   maxRetries: number;
   maxFileSizeMb: number;
   maxBatchPayloadMb: number;
+  batchParamsExpanded: boolean;
+  onToggleBatchParamsExpanded: () => void;
+  onResetBatchParams: () => void;
   moveToUploaded: boolean;
   postUploadAction: PostUploadAction;
   onPostUploadActionChange: (action: PostUploadAction) => void;
@@ -152,6 +156,9 @@ export function ConfigSidebar({
   maxRetries,
   maxFileSizeMb,
   maxBatchPayloadMb,
+  batchParamsExpanded,
+  onToggleBatchParamsExpanded,
+  onResetBatchParams,
   moveToUploaded,
   postUploadAction,
   onPostUploadActionChange,
@@ -593,112 +600,164 @@ export function ConfigSidebar({
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-600 dark:text-slate-300">
-              {t.batchSizeLabel}
-            </span>
-            <NumericInput
-              data-testid="batch-size-input"
-              aria-label={t.batchSizeLabel}
-              min={1}
-              max={10}
-              fallbackValue={1}
-              disabled={isLocked}
-              value={batchSize}
-              onChange={(next) => onUpdateConfigField("batchSize", next)}
-              className={NUMERIC_INPUT_CLASS}
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 dark:border-[#2a2d3a] dark:bg-[#14161c]">
+          <button
+            type="button"
+            data-testid="batch-params-toggle"
+            aria-expanded={batchParamsExpanded}
+            onClick={onToggleBatchParamsExpanded}
+            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-100/80 dark:hover:bg-white/[0.03]"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                {t.batchParamsToggleLabel}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                {batchSize} {t.imagesUnit} · {uploadDelayMs}ms · {maxFileSizeMb}/
+                {maxBatchPayloadMb}MB
+              </p>
+            </div>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                batchParamsExpanded ? "rotate-180 text-[#5865F2]" : ""
+              }`}
             />
-          </label>
+          </button>
 
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-600 dark:text-slate-300">
-              {t.uploadDelayLabel}
-            </span>
-            <NumericInput
-              data-testid="upload-delay-input"
-              aria-label={t.uploadDelayLabel}
-              min={0}
-              max={600000}
-              step={250}
-              fallbackValue={0}
-              disabled={isLocked}
-              value={uploadDelayMs}
-              onChange={(next) => onUpdateConfigField("uploadDelayMs", next)}
-              className={NUMERIC_INPUT_CLASS}
-            />
-          </label>
+          {batchParamsExpanded && (
+            <div
+              data-testid="batch-params-content"
+              className="space-y-3 border-t border-slate-200/80 p-3 dark:border-[#2a2d3a]"
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="space-y-1 text-xs">
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {t.batchSizeLabel}
+                  </span>
+                  <NumericInput
+                    data-testid="batch-size-input"
+                    aria-label={t.batchSizeLabel}
+                    min={1}
+                    max={10}
+                    fallbackValue={1}
+                    disabled={isLocked}
+                    value={batchSize}
+                    onChange={(next) => onUpdateConfigField("batchSize", next)}
+                    className={NUMERIC_INPUT_CLASS}
+                  />
+                </label>
 
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-600 dark:text-slate-300">
-              {t.retryDelayLabel}
-            </span>
-            <NumericInput
-              data-testid="retry-delay-input"
-              aria-label={t.retryDelayLabel}
-              min={0}
-              max={600000}
-              step={500}
-              fallbackValue={0}
-              disabled={isLocked}
-              value={retryDelayMs}
-              onChange={(next) => onUpdateConfigField("retryDelayMs", next)}
-              className={NUMERIC_INPUT_CLASS}
-            />
-          </label>
+                <label className="space-y-1 text-xs">
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {t.uploadDelayLabel}
+                  </span>
+                  <NumericInput
+                    data-testid="upload-delay-input"
+                    aria-label={t.uploadDelayLabel}
+                    min={0}
+                    max={600000}
+                    step={250}
+                    fallbackValue={0}
+                    disabled={isLocked}
+                    value={uploadDelayMs}
+                    onChange={(next) =>
+                      onUpdateConfigField("uploadDelayMs", next)
+                    }
+                    className={NUMERIC_INPUT_CLASS}
+                  />
+                </label>
 
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-600 dark:text-slate-300">
-              {t.maxRetriesLabel}
-            </span>
-            <NumericInput
-              data-testid="max-retries-input"
-              aria-label={t.maxRetriesLabel}
-              min={1}
-              max={10}
-              fallbackValue={3}
-              disabled={isLocked}
-              value={maxRetries}
-              onChange={(next) => onUpdateConfigField("maxRetries", next)}
-              className={NUMERIC_INPUT_CLASS}
-            />
-          </label>
+                <label className="space-y-1 text-xs">
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {t.retryDelayLabel}
+                  </span>
+                  <NumericInput
+                    data-testid="retry-delay-input"
+                    aria-label={t.retryDelayLabel}
+                    min={0}
+                    max={600000}
+                    step={500}
+                    fallbackValue={0}
+                    disabled={isLocked}
+                    value={retryDelayMs}
+                    onChange={(next) =>
+                      onUpdateConfigField("retryDelayMs", next)
+                    }
+                    className={NUMERIC_INPUT_CLASS}
+                  />
+                </label>
 
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-600 dark:text-slate-300">
-              {t.maxFileSizeLabel}
-            </span>
-            <NumericInput
-              data-testid="max-file-size-input"
-              aria-label={t.maxFileSizeLabel}
-              min={1}
-              max={100}
-              fallbackValue={10}
-              disabled={isLocked}
-              value={maxFileSizeMb}
-              onChange={(next) => onUpdateConfigField("maxFileSizeMb", next)}
-              className={NUMERIC_INPUT_CLASS}
-            />
-          </label>
+                <label className="space-y-1 text-xs">
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {t.maxRetriesLabel}
+                  </span>
+                  <NumericInput
+                    data-testid="max-retries-input"
+                    aria-label={t.maxRetriesLabel}
+                    min={1}
+                    max={10}
+                    fallbackValue={3}
+                    disabled={isLocked}
+                    value={maxRetries}
+                    onChange={(next) => onUpdateConfigField("maxRetries", next)}
+                    className={NUMERIC_INPUT_CLASS}
+                  />
+                </label>
 
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-600 dark:text-slate-300">
-              {t.maxBatchPayloadLabel}
-            </span>
-            <NumericInput
-              data-testid="max-batch-payload-input"
-              aria-label={t.maxBatchPayloadLabel}
-              min={1}
-              max={200}
-              fallbackValue={25}
-              disabled={isLocked}
-              value={maxBatchPayloadMb}
-              onChange={(next) =>
-                onUpdateConfigField("maxBatchPayloadMb", next)
-              }
-              className={NUMERIC_INPUT_CLASS}
-            />
-          </label>
+                <label className="space-y-1 text-xs">
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {t.maxFileSizeLabel}
+                  </span>
+                  <NumericInput
+                    data-testid="max-file-size-input"
+                    aria-label={t.maxFileSizeLabel}
+                    min={1}
+                    max={100}
+                    fallbackValue={10}
+                    disabled={isLocked}
+                    value={maxFileSizeMb}
+                    onChange={(next) =>
+                      onUpdateConfigField("maxFileSizeMb", next)
+                    }
+                    className={NUMERIC_INPUT_CLASS}
+                  />
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {t.maxBatchPayloadLabel}
+                  </span>
+                  <NumericInput
+                    data-testid="max-batch-payload-input"
+                    aria-label={t.maxBatchPayloadLabel}
+                    min={1}
+                    max={200}
+                    fallbackValue={100}
+                    disabled={isLocked}
+                    value={maxBatchPayloadMb}
+                    onChange={(next) =>
+                      onUpdateConfigField("maxBatchPayloadMb", next)
+                    }
+                    className={NUMERIC_INPUT_CLASS}
+                  />
+                </label>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  data-testid="reset-batch-params-button"
+                  disabled={isLocked}
+                  title={t.batchParamsResetTitle}
+                  onClick={onResetBatchParams}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-[#5865F2] hover:text-[#5865F2] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-300 dark:hover:text-indigo-300"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  {t.batchParamsResetButton}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Post-Upload Power Action Selector */}

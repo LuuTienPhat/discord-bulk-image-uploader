@@ -1,14 +1,15 @@
 # Active Context
 
-- **Current Phase:** Round 7 Complete — Side Panel Docs & Settings, Auto-Update (`electron-updater`), Dual NSIS + Portable ZIP Release & Public GitHub Repo Verified.
-- **Latest Changes (Round 7):**
-  - **Neutral Folder Placeholder/Hover:** Replaced `C:\Users\Phat\Desktop\7-2` with neutral `"Nhập đường dẫn thư mục ảnh..."` / `"Enter image folder path..."` as placeholder & `title` hover tooltip.
-  - **Docs & Settings Side Panels (Blurred Backdrop):** Clicking `Tài liệu / Docs` opens `DocsDrawer` (sharing `DocsContentView` with `/docs`); clicking Header gear `⚙️` opens `SettingsDrawer` (App Updates 2 modes: `ask` vs `auto`, `autoCheckUpdates`, manual check, Bot Token shortcut, Language/Theme, `%APPDATA%` path & open button) + `UpdateBanner`.
-  - **Optimized Electron + `%APPDATA%` + Auto-Update:** `after-pack.cjs` trims 53 unused locales (47.5 MB) and `@img`/`sharp`/`typescript`/maps (28.1 MB) = **75.51 MB unpacked saved**; `main.cjs` stores `data/` & `logs/` strictly in `%APPDATA%` and integrates `electron-updater` over IPC (with safe upload-active restart guard and Web/Portable GitHub Releases fallback via `/api/app/updates`); `scripts/pack-win.mjs` outputs **NSIS `Setup.exe` + `.blockmap` + `latest.yml`** alongside fast **`Portable .zip`**.
+- **Current Phase:** Round 8 (`v1.1.0`) Complete — Full `%APPDATA%` Settings Persistence, Collapsible Batch Settings, Saved-Only Bot Token UX, Docs Highlight & Back-to-Top, Dynamic VI/EN Title.
+- **Latest Changes (Round 8 — `v1.1.0`):**
+  - **Full Persistence Across Electron Restarts:** Persisted `locale`, `theme`, `galleryPageSize`, `galleryDensity`, `previewCollapsed`, `batchParamsExpanded`, `historyPageSize`, `logAutoScroll`, and all Section 3 numeric/checkbox configs into `%APPDATA%\Discord Bulk Image Uploader\data\settings.json` via serialized `PUT /api/settings`, plus preferred fixed port `47832` in `electron/main.cjs`.
+  - **Collapsible Batch Settings & 100 MB Batch Limit:** Wrapped Section 3's 6 numeric inputs in a collapsible dropdown (default closed, persisted) with a `Reset defaults` button and bumped default `maxBatchPayloadMb` to `100 MB`.
+  - **Saved-Only Bot Token UX:** Completely removed `.env.local` / `DISCORD_BOT_TOKEN` fallback; `BotTokenModal` hides input & Save button when a token is saved, prompts inline confirmation before deleting, and returns to `SettingsDrawer` when opened from Settings.
+  - **Header, Docs & Settings Polish:** Removed `"Localhost Only"` badge, removed `"Local"` from app title with dynamic VI/EN `document.title`, removed duplicate bottom per-page selector in Gallery, added `BackToTopButton` + search highlight (`text-highlight.ts`) + item-level filtering in Docs Side Panel, and simplified Settings update mode copy (`Tự động tải dưới nền`).
 - **Verified Gates:**
   - `npm.cmd run typecheck` — 0 errors
   - `npm.cmd run lint` — 0 errors / 0 warnings
-  - `npm.cmd test` — 14/14 suites, 77/77 Vitest tests passed
-  - `npm.cmd run test:e2e` — Production build (`/` `28.8 kB`, `/docs` `1.55 kB`) + 8/8 Playwright E2E tests passed on Chrome
-  - Electron smoke test — `exit code 0`, `updaterLoaded: true`, `localesCount: 2`, `exeDirHasDataClutter: false`, HTTP 200 on all 6 endpoints
-  - Chrome CDP visual audit — 0 console errors, 0 failed requests, 0 horizontal overflow, Docs & Settings drawers visually verified
+  - `npm.cmd test` — 15/15 suites, 81/81 Vitest tests passed
+  - `npm.cmd run test:e2e` — Production build (`/` `30.2 kB`, `/docs` `1.78 kB`) + 8/8 Playwright E2E tests passed on Chrome
+  - Chrome CDP visual audit — 0 console errors, 0 failed requests, 0 horizontal overflow
+  - Electron `v1.1.0` packaging (`Setup.exe` + `.blockmap` + `latest.yml` + `portable.zip`) & real binary smoke test verified

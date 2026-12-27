@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -16,16 +17,18 @@ import { Locale, MESSAGES } from "@/lib/client/i18n";
 interface BotTokenModalProps {
   locale: Locale;
   open: boolean;
+  initialSource?: "saved" | "none";
   onClose: () => void;
   onTokenUpdated: () => void;
   onOpenBotDocs?: () => void;
 }
 
-type TokenSource = "saved" | "env" | "none";
+type TokenSource = "saved" | "none";
 
 export function BotTokenModal({
   locale,
   open,
+  initialSource = "none",
   onClose,
   onTokenUpdated,
   onOpenBotDocs,
@@ -33,18 +36,25 @@ export function BotTokenModal({
   const t = MESSAGES[locale];
   const [tokenInput, setTokenInput] = useState("");
   const [showToken, setShowToken] = useState(false);
-  const [source, setSource] = useState<TokenSource>("none");
+  const [source, setSource] = useState<TokenSource>(initialSource);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const confirmingDeleteRef = useRef(confirmingDelete);
+  confirmingDeleteRef.current = confirmingDelete;
+  const initialSourceRef = useRef(initialSource);
+  initialSourceRef.current = initialSource;
 
   useEffect(() => {
     if (!open) return;
     setTokenInput("");
     setShowToken(false);
+    setConfirmingDelete(false);
+    setSource(initialSourceRef.current);
     setError(null);
     setSuccessMsg(null);
 
@@ -53,15 +63,21 @@ export function BotTokenModal({
       try {
         const res = await fetch("/api/discord/token", { cache: "no-store" });
         if (!res.ok || !active) return;
-        const json = (await res.json()) as { source?: TokenSource };
-        if (json.source) setSource(json.source);
+        const json = (await res.json()) as { source?: string };
+        setSource(json.source === "saved" ? "saved" : "none");
       } catch {
         // ignore
       }
     })();
 
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") onCloseRef.current();
+      if (ev.key === "Escape") {
+        if (confirmingDeleteRef.current) {
+          setConfirmingDelete(false);
+        } else {
+          onCloseRef.current();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
@@ -72,8 +88,11 @@ export function BotTokenModal({
 
   if (!open) return null;
 
+  const hasSavedToken = source === "saved";
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (hasSavedToken) return;
     setError(null);
     setSuccessMsg(null);
     setSaving(true);
@@ -89,6 +108,7 @@ export function BotTokenModal({
       }
       setSource("saved");
       setTokenInput("");
+      setConfirmingDelete(false);
       setSuccessMsg(t.botTokenSavedSuccess);
       onTokenUpdated();
     } catch (err) {
@@ -110,7 +130,8 @@ export function BotTokenModal({
       if (!res.ok) {
         throw new Error(json.error || "Không thể xóa Token đã lưu.");
       }
-      setSource((json.source as TokenSource) ?? "none");
+      setSource(json.source === "saved" ? "saved" : "none");
+      setConfirmingDelete(false);
       setSuccessMsg(t.botTokenClearedSuccess);
       onTokenUpdated();
     } catch (err) {
@@ -155,46 +176,100 @@ export function BotTokenModal({
             {t.botTokenModalDesc}
           </p>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-[#2a2d3a] dark:bg-[#111216] dark:text-slate-300">
-            {source === "saved"
-              ? t.botTokenStatusSaved
-              : source === "env"
-                ? t.botTokenStatusEnv
-                : t.botTokenStatusNone}
+          <div
+            data-testid="bot-token-status-box"
+            className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+              hasSavedToken
+                ? "border-emerald-500/35 bg-emerald-500/10 font-medium text-emerald-700 dark:text-emerald-300"
+                : "border-slate-200 bg-slate-50 text-slate-700 dark:border-[#2a2d3a] dark:bg-[#111216] dark:text-slate-300"
+            }`}
+          >
+            {hasSavedToken && (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+            )}
+            <span>
+              {hasSavedToken ? t.botTokenStatusSaved : t.botTokenStatusNone}
+            </span>
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="bot-token-input"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
-            >
-              {t.botTokenInputLabel}
-            </label>
-            <div className="relative">
-              <input
-                id="bot-token-input"
-                data-testid="bot-token-input"
-                type={showToken ? "text" : "password"}
-                autoComplete="off"
-                spellCheck={false}
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                placeholder={t.botTokenInputPlaceholder}
-                className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50 pl-3.5 pr-10 font-mono text-xs text-slate-900 outline-none focus:border-[#5865F2] dark:border-[#2e3240] dark:bg-[#111216] dark:text-slate-100"
-              />
-              <button
-                type="button"
-                onClick={() => setShowToken((prev) => !prev)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          {!hasSavedToken && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="bot-token-input"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
               >
-                {showToken ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </button>
+                {t.botTokenInputLabel}
+              </label>
+              <div className="relative">
+                <input
+                  id="bot-token-input"
+                  data-testid="bot-token-input"
+                  type={showToken ? "text" : "password"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={tokenInput}
+                  onChange={(e) => setTokenInput(e.target.value)}
+                  placeholder={t.botTokenInputPlaceholder}
+                  className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50 pl-3.5 pr-10 font-mono text-xs text-slate-900 outline-none focus:border-[#5865F2] dark:border-[#2e3240] dark:bg-[#111216] dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowToken((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                >
+                  {showToken ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
+
+          {hasSavedToken && confirmingDelete && (
+            <div
+              data-testid="bot-token-confirm-delete-box"
+              className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                <div className="space-y-1">
+                  <p className="font-bold text-rose-700 dark:text-rose-200">
+                    {t.botTokenConfirmDeleteTitle}
+                  </p>
+                  <p className="leading-relaxed text-rose-600/90 dark:text-rose-300/90">
+                    {t.botTokenConfirmDeleteDesc}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="bot-token-cancel-delete-button"
+                  disabled={clearing}
+                  onClick={() => setConfirmingDelete(false)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-200"
+                >
+                  {t.botTokenCancelDeleteButton}
+                </button>
+                <button
+                  type="button"
+                  data-testid="bot-token-confirm-delete-button"
+                  disabled={clearing}
+                  onClick={() => void handleClear()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {clearing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  {t.botTokenConfirmDeleteButton}
+                </button>
+              </div>
+            </div>
+          )}
 
           {error && (
             <div
@@ -222,10 +297,7 @@ export function BotTokenModal({
               {onOpenBotDocs && (
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenBotDocs();
-                  }}
+                  onClick={() => onOpenBotDocs()}
                   className="inline-block font-semibold text-[#5865F2] hover:underline dark:text-indigo-300"
                 >
                   {t.botTokenDocsLink}
@@ -235,12 +307,16 @@ export function BotTokenModal({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            {source === "saved" ? (
+            {hasSavedToken && !confirmingDelete ? (
               <button
                 type="button"
                 data-testid="bot-token-clear-button"
                 disabled={clearing || saving}
-                onClick={() => void handleClear()}
+                onClick={() => {
+                  setError(null);
+                  setSuccessMsg(null);
+                  setConfirmingDelete(true);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-500 hover:text-white disabled:opacity-50 dark:text-rose-300"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -253,20 +329,23 @@ export function BotTokenModal({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                data-testid="bot-token-cancel-button"
                 onClick={onClose}
                 className="rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 dark:border-[#2e3240] dark:bg-[#232630] dark:text-slate-200"
               >
-                {t.cancelButton}
+                {hasSavedToken ? t.botTokenCloseButton : t.cancelButton}
               </button>
-              <button
-                type="submit"
-                data-testid="bot-token-save-button"
-                disabled={saving || !tokenInput.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#5865F2] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#4752C4] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {saving ? t.botTokenSavingButton : t.botTokenSaveButton}
-              </button>
+              {!hasSavedToken && (
+                <button
+                  type="submit"
+                  data-testid="bot-token-save-button"
+                  disabled={saving || !tokenInput.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#5865F2] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#4752C4] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {saving ? t.botTokenSavingButton : t.botTokenSaveButton}
+                </button>
+              )}
             </div>
           </div>
         </form>

@@ -306,7 +306,7 @@ export class UploadManager {
       retryDelayMs: Math.max(0, Math.floor(rawConfig.retryDelayMs ?? 10000)),
       maxRetries: Math.min(10, Math.max(1, Math.floor(rawConfig.maxRetries || 3))),
       maxFileSizeMb: Math.max(1, Number(rawConfig.maxFileSizeMb) || 10),
-      maxBatchPayloadMb: Math.max(1, Number(rawConfig.maxBatchPayloadMb) || 25),
+      maxBatchPayloadMb: Math.max(1, Number(rawConfig.maxBatchPayloadMb) || 100),
       postUploadAction,
       powerCountdownSeconds:
         typeof rawConfig.powerCountdownSeconds === "number" &&

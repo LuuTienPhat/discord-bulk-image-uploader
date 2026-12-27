@@ -127,4 +127,54 @@ describe("JsonStore", () => {
     expect(reloaded.updateMode).toBe("auto");
     expect(reloaded.autoCheckUpdates).toBe(false);
   });
+
+  it("defaults maxBatchPayloadMb to 100 and persists full UI preferences cleanly", async () => {
+    const defaults = await store.getSettings();
+    expect(defaults.maxBatchPayloadMb).toBe(100);
+    expect(defaults.locale).toBe("vi");
+    expect(defaults.theme).toBe("dark");
+    expect(defaults.galleryPageSize).toBe(24);
+    expect(defaults.galleryDensity).toBe("standard");
+    expect(defaults.previewCollapsed).toBe(false);
+    expect(defaults.batchParamsExpanded).toBe(false);
+    expect(defaults.historyPageSize).toBe(5);
+    expect(defaults.logAutoScroll).toBe(true);
+
+    const saved = await store.saveSettings({
+      locale: "en",
+      theme: "light",
+      galleryPageSize: 12,
+      galleryDensity: "compact",
+      previewCollapsed: true,
+      batchParamsExpanded: true,
+      historyPageSize: 20,
+      logAutoScroll: false,
+      batchSize: 6,
+      maxBatchPayloadMb: 120,
+    });
+    expect(saved.locale).toBe("en");
+    expect(saved.theme).toBe("light");
+    expect(saved.galleryPageSize).toBe(12);
+    expect(saved.galleryDensity).toBe("compact");
+    expect(saved.previewCollapsed).toBe(true);
+    expect(saved.batchParamsExpanded).toBe(true);
+    expect(saved.historyPageSize).toBe(20);
+    expect(saved.logAutoScroll).toBe(false);
+    expect(saved.batchSize).toBe(6);
+    expect(saved.maxBatchPayloadMb).toBe(120);
+
+    const reloaded = await store.getSettings();
+    expect(reloaded).toMatchObject({
+      locale: "en",
+      theme: "light",
+      galleryPageSize: 12,
+      galleryDensity: "compact",
+      previewCollapsed: true,
+      batchParamsExpanded: true,
+      historyPageSize: 20,
+      logAutoScroll: false,
+      batchSize: 6,
+      maxBatchPayloadMb: 120,
+    });
+  });
 });

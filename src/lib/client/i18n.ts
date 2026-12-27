@@ -9,9 +9,10 @@ export function normalizeLocale(raw: string | null | undefined): Locale {
 
 export const MESSAGES = {
   vi: {
-    // Header
+    // Header & Document Titles
+    appPageTitle: "Discord Bulk Image Uploader - Bảng điều khiển",
+    docsPageTitle: "Hướng dẫn sử dụng - Discord Bulk Image Uploader",
     appSubtitle: "Tải ảnh hàng loạt từ máy tính lên Discord · Hỗ trợ 8.000+ ảnh",
-    localhostBadge: "Localhost Only",
     sseConnectedTitle: "Kết nối realtime SSE ổn định",
     sseReconnectingTitle: "Đang kết nối lại luồng realtime...",
     sseConnected: "Realtime",
@@ -23,18 +24,23 @@ export const MESSAGES = {
     botTokenButtonTitle: "Cài đặt Discord Bot Token (lưu cục bộ trên máy)",
     botTokenModalTitle: "Cài đặt Discord Bot Token",
     botTokenModalDesc:
-      "Dán Bot Token từ Discord Developer Portal để sử dụng ngay (rất tiện khi chạy bản .exe portable mà không cần tạo file .env.local).",
+      "Dán Bot Token từ Discord Developer Portal để kết nối và tải ảnh lên các kênh Discord của bạn.",
     botTokenInputLabel: "Discord Bot Token",
     botTokenInputPlaceholder: "Dán Bot Token của bạn tại đây...",
-    botTokenStatusSaved: "Đang dùng Token đã lưu cục bộ trong thư mục data/.",
-    botTokenStatusEnv: "Đang dùng Token từ biến môi trường / file .env.local.",
+    botTokenStatusSaved: "Đã cấu hình Bot Token (lưu cục bộ trên máy bạn).",
     botTokenStatusNone: "Chưa cấu hình Bot Token nào.",
     botTokenPrivacyNote:
-      "Token được lưu cục bộ trong thư mục data/bot-token.local trên máy bạn, chỉ đọc ở server local và không bao giờ gửi ra ngoài ngoại trừ Discord API.",
+      "Token được lưu cục bộ trong thư mục dữ liệu trên máy bạn, chỉ đọc ở máy chủ nội bộ và không bao giờ gửi ra ngoài ngoại trừ Discord API.",
     botTokenDocsLink: "Xem hướng dẫn cách lấy Bot Token →",
     botTokenSaveButton: "Xác minh & Lưu Token",
     botTokenSavingButton: "Đang xác minh...",
     botTokenClearButton: "Xóa Token đã lưu",
+    botTokenCloseButton: "Đóng",
+    botTokenConfirmDeleteTitle: "Xác nhận xóa Bot Token?",
+    botTokenConfirmDeleteDesc:
+      "Sau khi xóa, ứng dụng sẽ ngắt kết nối Discord cho tới khi bạn nhập Bot Token mới.",
+    botTokenConfirmDeleteButton: "Xác nhận xóa",
+    botTokenCancelDeleteButton: "Giữ lại",
     botTokenSavedSuccess: "Đã xác minh và lưu Bot Token thành công!",
     botTokenClearedSuccess: "Đã xóa Bot Token đã lưu cục bộ.",
     dryRunGlobalTitle: "Đang chạy với biến môi trường DISCORD_MOCK_MODE=true",
@@ -67,9 +73,9 @@ export const MESSAGES = {
     settingsUpdateModeAskTitle: "Hỏi trước khi tải (Mặc định)",
     settingsUpdateModeAskDesc:
       "Tự kiểm tra bản mới, hiện thông báo để bạn chủ động bấm Tải & Cập nhật.",
-    settingsUpdateModeAutoTitle: "Tự động tải ngầm (kiểu Discord / VS Code)",
+    settingsUpdateModeAutoTitle: "Tự động tải dưới nền",
     settingsUpdateModeAutoDesc:
-      "Tự kiểm tra và tải ngầm phần thay đổi (.blockmap); tải xong sẵn sàng khởi động lại để áp dụng.",
+      "Tự động kiểm tra và tải sẵn bản mới khi bạn đang dùng app; tải xong chỉ cần khởi động lại để cập nhật.",
     settingsAutoCheckLabel: "Tự động kiểm tra bản cập nhật khi mở ứng dụng",
     settingsCheckNowButton: "Kiểm tra cập nhật ngay",
     settingsCheckingButton: "Đang kiểm tra...",
@@ -145,6 +151,10 @@ export const MESSAGES = {
 
     // Config Sidebar — Section 3
     sectionParamsTitle: "3. Tham số Batch & An toàn",
+    batchParamsToggleLabel: "Cấu hình nâng cao (Batch & Giới hạn)",
+    batchParamsResetButton: "Khôi phục mặc định",
+    batchParamsResetTitle:
+      "Đưa 6 tham số về giá trị mặc định (10 ảnh, 4000ms, 10000ms, 3 retry, 10MB/ảnh, 100MB/batch)",
     batchSizeLabel: "Số ảnh / Batch (1–10)",
     uploadDelayLabel: "Nghỉ giữa batch (ms)",
     retryDelayLabel: "Chờ retry (ms)",
@@ -297,9 +307,10 @@ export const MESSAGES = {
     historyLogCloseAria: "Đóng hộp thoại xem log",
   },
   en: {
-    // Header
+    // Header & Document Titles
+    appPageTitle: "Discord Bulk Image Uploader - Dashboard",
+    docsPageTitle: "Documentation - Discord Bulk Image Uploader",
     appSubtitle: "Bulk upload local folder images to Discord · Built for 8,000+ images",
-    localhostBadge: "Localhost Only",
     sseConnectedTitle: "Real-time SSE connection is healthy",
     sseReconnectingTitle: "Reconnecting to real-time stream...",
     sseConnected: "Realtime",
@@ -311,18 +322,23 @@ export const MESSAGES = {
     botTokenButtonTitle: "Configure Discord Bot Token (saved locally)",
     botTokenModalTitle: "Configure Discord Bot Token",
     botTokenModalDesc:
-      "Paste your Bot Token from the Discord Developer Portal to connect immediately — ideal for the portable .exe without creating .env.local manually.",
+      "Paste your Bot Token from the Discord Developer Portal to connect and upload images to your Discord channels.",
     botTokenInputLabel: "Discord Bot Token",
     botTokenInputPlaceholder: "Paste your Bot Token here...",
-    botTokenStatusSaved: "Currently using token saved locally in data/.",
-    botTokenStatusEnv: "Currently using token from environment / .env.local.",
+    botTokenStatusSaved: "Bot Token configured (saved locally on your computer).",
     botTokenStatusNone: "No Bot Token configured yet.",
     botTokenPrivacyNote:
-      "Your token is saved locally to data/bot-token.local, read only by the local server, and never sent anywhere except Discord API.",
+      "Your token is saved locally in your app data folder, read only by the local server, and never sent anywhere except Discord API.",
     botTokenDocsLink: "How to get a Discord Bot Token →",
     botTokenSaveButton: "Verify & Save Token",
     botTokenSavingButton: "Verifying...",
     botTokenClearButton: "Remove saved token",
+    botTokenCloseButton: "Close",
+    botTokenConfirmDeleteTitle: "Remove saved Bot Token?",
+    botTokenConfirmDeleteDesc:
+      "After removing it, the app will disconnect from Discord until you enter a new Bot Token.",
+    botTokenConfirmDeleteButton: "Confirm remove",
+    botTokenCancelDeleteButton: "Keep token",
     botTokenSavedSuccess: "Bot Token verified and saved!",
     botTokenClearedSuccess: "Removed locally saved Bot Token.",
     dryRunGlobalTitle: "Running with environment variable DISCORD_MOCK_MODE=true",
@@ -355,9 +371,9 @@ export const MESSAGES = {
     settingsUpdateModeAskTitle: "Ask before downloading (Default)",
     settingsUpdateModeAskDesc:
       "Check for new versions and show a banner so you choose when to download and update.",
-    settingsUpdateModeAutoTitle: "Auto-download in background (Discord / VS Code style)",
+    settingsUpdateModeAutoTitle: "Download automatically in background",
     settingsUpdateModeAutoDesc:
-      "Silently download differential updates (.blockmap) in the background and install on restart or app quit.",
+      "Automatically checks and downloads new versions while you work; simply restart when ready to apply.",
     settingsAutoCheckLabel: "Automatically check for updates on startup",
     settingsCheckNowButton: "Check for updates",
     settingsCheckingButton: "Checking...",
@@ -433,6 +449,10 @@ export const MESSAGES = {
 
     // Config Sidebar — Section 3
     sectionParamsTitle: "3. Batch & Safety Settings",
+    batchParamsToggleLabel: "Advanced Settings (Batch & Limits)",
+    batchParamsResetButton: "Reset defaults",
+    batchParamsResetTitle:
+      "Restore all 6 numeric settings to defaults (10 images, 4000ms, 10000ms, 3 retries, 10MB/img, 100MB/batch)",
     batchSizeLabel: "Images / Batch (1–10)",
     uploadDelayLabel: "Batch Delay (ms)",
     retryDelayLabel: "Retry Delay (ms)",

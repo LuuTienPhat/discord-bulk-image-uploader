@@ -4,7 +4,7 @@ import path from "path";
 
 const TOKEN_FILE_NAME = "bot-token.local";
 
-export type BotTokenSource = "saved" | "env" | "none";
+export type BotTokenSource = "saved" | "none";
 
 export function normalizeBotTokenInput(raw: string): string {
   const trimmed = raw.trim();
@@ -25,26 +25,22 @@ export function readSavedBotTokenSync(dataDir: string): string {
   }
 }
 
-export function resolveEffectiveBotToken(
-  dataDir: string,
-  envToken: string = process.env.DISCORD_BOT_TOKEN ?? "",
-): string {
-  const saved = readSavedBotTokenSync(dataDir);
-  if (saved) return saved;
-  return normalizeBotTokenInput(envToken);
+/**
+ * Resolves the Discord Bot Token exclusively from the app's local settings store
+ * (`<dataDir>/bot-token.local`). Environment / `.env.local` tokens are intentionally
+ * ignored so token configuration is managed 100% inside the app Settings UI.
+ */
+export function resolveEffectiveBotToken(dataDir: string): string {
+  return readSavedBotTokenSync(dataDir);
 }
 
-export function getBotTokenStatus(
-  dataDir: string,
-  envToken: string = process.env.DISCORD_BOT_TOKEN ?? "",
-): { hasToken: boolean; source: BotTokenSource } {
+export function getBotTokenStatus(dataDir: string): {
+  hasToken: boolean;
+  source: BotTokenSource;
+} {
   const saved = readSavedBotTokenSync(dataDir);
   if (saved) {
     return { hasToken: true, source: "saved" };
-  }
-  const fromEnv = normalizeBotTokenInput(envToken);
-  if (fromEnv) {
-    return { hasToken: true, source: "env" };
   }
   return { hasToken: false, source: "none" };
 }

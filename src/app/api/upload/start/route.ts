@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       retryDelayMs: Number(body.retryDelayMs ?? 10000),
       maxRetries: Number(body.maxRetries ?? 3),
       maxFileSizeMb: Number(body.maxFileSizeMb ?? 10),
-      maxBatchPayloadMb: Number(body.maxBatchPayloadMb ?? 25),
+      maxBatchPayloadMb: Number(body.maxBatchPayloadMb ?? 100),
       moveToUploaded: Boolean(body.moveToUploaded ?? true),
       dryRun: Boolean(body.dryRun ?? false),
       postUploadAction:

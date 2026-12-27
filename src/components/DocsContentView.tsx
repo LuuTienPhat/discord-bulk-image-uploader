@@ -17,15 +17,40 @@ import {
 } from "lucide-react";
 import { Locale } from "@/lib/client/i18n";
 import { DOCS_CONTENT } from "@/lib/client/docs-content";
+import { splitHighlightSegments } from "@/lib/client/text-highlight";
+
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  if (!query.trim()) return <>{text}</>;
+  const segments = splitHighlightSegments(text, query);
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.match ? (
+          <mark
+            key={idx}
+            data-testid="docs-search-highlight"
+            className="rounded bg-amber-300/90 px-0.5 font-semibold text-slate-950 dark:bg-amber-400/40 dark:text-amber-100"
+          >
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={idx}>{seg.text}</span>
+        ),
+      )}
+    </>
+  );
+}
 
 function CopyCodeBlock({
   label,
   code,
+  query,
   copyLabel,
   copiedLabel,
 }: {
   label: string;
   code: string;
+  query: string;
   copyLabel: string;
   copiedLabel: string;
 }) {
@@ -44,7 +69,9 @@ function CopyCodeBlock({
   return (
     <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-950 dark:border-[#2e3240] dark:bg-[#0d0e12]">
       <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2 text-[11px] text-slate-400">
-        <span className="font-mono font-semibold text-slate-300">{label}</span>
+        <span className="font-mono font-semibold text-slate-300">
+          <HighlightedText text={label} query={query} />
+        </span>
         <button
           type="button"
           data-testid={`docs-copy-${label.replace(/[^a-zA-Z0-9]/g, "-").toLowerCase()}`}
@@ -60,7 +87,9 @@ function CopyCodeBlock({
         </button>
       </div>
       <pre className="overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-slate-100">
-        <code>{code}</code>
+        <code>
+          <HighlightedText text={code} query={query} />
+        </code>
       </pre>
     </div>
   );
@@ -87,6 +116,33 @@ export function DocsContentView({
   const sectionId = (id: string) => `${idPrefix}${id}`;
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  const matchesQuery = (value: unknown): boolean =>
+    !normalizedQuery ||
+    JSON.stringify(value).toLowerCase().includes(normalizedQuery);
+
+  const filteredFeatures = useMemo(() => {
+    if (!normalizedQuery) return docs.features.items;
+    const matched = docs.features.items.filter((item) => matchesQuery(item));
+    return matched.length > 0 ? matched : docs.features.items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docs.features.items, normalizedQuery]);
+
+  const filteredReferenceRows = useMemo(() => {
+    if (!normalizedQuery) return docs.reference.rows;
+    const matched = docs.reference.rows.filter((row) => matchesQuery(row));
+    return matched.length > 0 ? matched : docs.reference.rows;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docs.reference.rows, normalizedQuery]);
+
+  const filteredTroubleshooting = useMemo(() => {
+    if (!normalizedQuery) return docs.troubleshooting.items;
+    const matched = docs.troubleshooting.items.filter((item) =>
+      matchesQuery(item),
+    );
+    return matched.length > 0 ? matched : docs.troubleshooting.items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docs.troubleshooting.items, normalizedQuery]);
+
   const sectionMatches = useMemo(() => {
     if (!normalizedQuery) {
       return {
@@ -195,7 +251,7 @@ export function DocsContentView({
           </div>
         </div>
 
-        {/* Quick Jump Pills (always shown in Drawer; shown on mobile/tablet in Page mode) */}
+        {/* Quick Jump Pills */}
         <div
           data-testid="docs-jump-pills"
           className={`mt-4 flex flex-wrap gap-1.5 ${
@@ -254,11 +310,17 @@ export function DocsContentView({
               <div className="mb-3.5 flex items-center gap-2.5">
                 <Sparkles className="h-5 w-5 text-[#5865F2]" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                  {docs.quickStart.heading}
+                  <HighlightedText
+                    text={docs.quickStart.heading}
+                    query={searchQuery}
+                  />
                 </h3>
               </div>
               <p className="mb-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                {docs.quickStart.intro}
+                <HighlightedText
+                  text={docs.quickStart.intro}
+                  query={searchQuery}
+                />
               </p>
 
               <div className="space-y-3.5">
@@ -273,15 +335,22 @@ export function DocsContentView({
                       </span>
                       <div className="min-w-0 flex-1">
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                          {step.title}
+                          <HighlightedText
+                            text={step.title}
+                            query={searchQuery}
+                          />
                         </h4>
                         <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                          {step.description}
+                          <HighlightedText
+                            text={step.description}
+                            query={searchQuery}
+                          />
                         </p>
                         {step.code && step.codeLabel && (
                           <CopyCodeBlock
                             label={step.codeLabel}
                             code={step.code}
+                            query={searchQuery}
                             copyLabel={docs.copyLabel}
                             copiedLabel={docs.copiedLabel}
                           />
@@ -295,9 +364,17 @@ export function DocsContentView({
               <div className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-800 dark:text-emerald-200">
                 <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                 <div>
-                  <p className="font-bold">{docs.quickStart.tipTitle}</p>
+                  <p className="font-bold">
+                    <HighlightedText
+                      text={docs.quickStart.tipTitle}
+                      query={searchQuery}
+                    />
+                  </p>
                   <p className="mt-1 leading-relaxed opacity-90">
-                    {docs.quickStart.tipBody}
+                    <HighlightedText
+                      text={docs.quickStart.tipBody}
+                      query={searchQuery}
+                    />
                   </p>
                 </div>
               </div>
@@ -314,11 +391,17 @@ export function DocsContentView({
               <div className="mb-3.5 flex items-center gap-2.5">
                 <ShieldCheck className="h-5 w-5 text-[#5865F2]" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                  {docs.botSetup.heading}
+                  <HighlightedText
+                    text={docs.botSetup.heading}
+                    query={searchQuery}
+                  />
                 </h3>
               </div>
               <p className="mb-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                {docs.botSetup.intro}
+                <HighlightedText
+                  text={docs.botSetup.intro}
+                  query={searchQuery}
+                />
               </p>
 
               <ol className="space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
@@ -327,7 +410,9 @@ export function DocsContentView({
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 font-mono text-[10px] font-bold text-slate-700 dark:bg-[#232630] dark:text-slate-200">
                       {idx + 1}
                     </span>
-                    <span>{step}</span>
+                    <span>
+                      <HighlightedText text={step} query={searchQuery} />
+                    </span>
                   </li>
                 ))}
               </ol>
@@ -335,13 +420,18 @@ export function DocsContentView({
               <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-[#2a2d3a] dark:bg-[#14161c]">
                   <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-800 dark:text-slate-200">
-                    {docs.botSetup.permissionsHeading}
+                    <HighlightedText
+                      text={docs.botSetup.permissionsHeading}
+                      query={searchQuery}
+                    />
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
                     {docs.botSetup.permissions.map((perm, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                        <span>{perm}</span>
+                        <span>
+                          <HighlightedText text={perm} query={searchQuery} />
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -349,7 +439,10 @@ export function DocsContentView({
 
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-[#2a2d3a] dark:bg-[#14161c]">
                   <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-800 dark:text-slate-200">
-                    {docs.botSetup.channelIdHeading}
+                    <HighlightedText
+                      text={docs.botSetup.channelIdHeading}
+                      query={searchQuery}
+                    />
                   </h4>
                   <ol className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
                     {docs.botSetup.channelIdSteps.map((s, idx) => (
@@ -357,7 +450,9 @@ export function DocsContentView({
                         <span className="font-mono font-bold text-[#5865F2] dark:text-indigo-300">
                           {idx + 1}.
                         </span>
-                        <span>{s}</span>
+                        <span>
+                          <HighlightedText text={s} query={searchQuery} />
+                        </span>
                       </li>
                     ))}
                   </ol>
@@ -368,10 +463,16 @@ export function DocsContentView({
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
                 <div>
                   <p className="font-bold">
-                    {docs.botSetup.securityWarningTitle}
+                    <HighlightedText
+                      text={docs.botSetup.securityWarningTitle}
+                      query={searchQuery}
+                    />
                   </p>
                   <p className="mt-1 leading-relaxed opacity-90">
-                    {docs.botSetup.securityWarningBody}
+                    <HighlightedText
+                      text={docs.botSetup.securityWarningBody}
+                      query={searchQuery}
+                    />
                   </p>
                 </div>
               </div>
@@ -388,30 +489,44 @@ export function DocsContentView({
               <div className="mb-3.5 flex items-center gap-2.5">
                 <BookOpen className="h-5 w-5 text-[#5865F2]" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                  {docs.features.heading}
+                  <HighlightedText
+                    text={docs.features.heading}
+                    query={searchQuery}
+                  />
                 </h3>
               </div>
               <p className="mb-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                {docs.features.intro}
+                <HighlightedText
+                  text={docs.features.intro}
+                  query={searchQuery}
+                />
               </p>
 
               <div className="space-y-3.5">
-                {docs.features.items.map((feat, idx) => (
+                {filteredFeatures.map((feat, idx) => (
                   <div
                     key={idx}
                     className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-[#2a2d3a] dark:bg-[#14161c]"
                   >
                     <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                      {feat.title}
+                      <HighlightedText text={feat.title} query={searchQuery} />
                     </h4>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      {feat.summary}
+                      <HighlightedText
+                        text={feat.summary}
+                        query={searchQuery}
+                      />
                     </p>
                     <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
                       {feat.bullets.map((bullet, bIdx) => (
                         <li key={bIdx} className="flex items-start gap-2">
                           <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#5865F2]" />
-                          <span>{bullet}</span>
+                          <span>
+                            <HighlightedText
+                              text={bullet}
+                              query={searchQuery}
+                            />
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -431,11 +546,17 @@ export function DocsContentView({
               <div className="mb-3.5 flex items-center gap-2.5">
                 <Sliders className="h-5 w-5 text-[#5865F2]" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                  {docs.reference.heading}
+                  <HighlightedText
+                    text={docs.reference.heading}
+                    query={searchQuery}
+                  />
                 </h3>
               </div>
               <p className="mb-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                {docs.reference.intro}
+                <HighlightedText
+                  text={docs.reference.intro}
+                  query={searchQuery}
+                />
               </p>
 
               <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#2a2d3a]">
@@ -457,19 +578,28 @@ export function DocsContentView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 bg-white dark:divide-[#2a2d3a] dark:bg-[#14161c]">
-                    {docs.reference.rows.map((row) => (
+                    {filteredReferenceRows.map((row) => (
                       <tr key={row.name}>
                         <td className="whitespace-nowrap px-3.5 py-2.5 font-semibold text-slate-900 dark:text-white">
-                          {row.name}
+                          <HighlightedText text={row.name} query={searchQuery} />
                         </td>
                         <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-bold text-[#5865F2] dark:text-indigo-300">
-                          {row.defaultValue}
+                          <HighlightedText
+                            text={row.defaultValue}
+                            query={searchQuery}
+                          />
                         </td>
                         <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-300">
-                          {row.range}
+                          <HighlightedText
+                            text={row.range}
+                            query={searchQuery}
+                          />
                         </td>
                         <td className="px-3.5 py-2.5 leading-relaxed text-slate-600 dark:text-slate-300">
-                          {row.recommendation}
+                          <HighlightedText
+                            text={row.recommendation}
+                            query={searchQuery}
+                          />
                         </td>
                       </tr>
                     ))}
@@ -489,36 +619,45 @@ export function DocsContentView({
               <div className="mb-3.5 flex items-center gap-2.5">
                 <Wrench className="h-5 w-5 text-[#5865F2]" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                  {docs.troubleshooting.heading}
+                  <HighlightedText
+                    text={docs.troubleshooting.heading}
+                    query={searchQuery}
+                  />
                 </h3>
               </div>
               <p className="mb-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                {docs.troubleshooting.intro}
+                <HighlightedText
+                  text={docs.troubleshooting.intro}
+                  query={searchQuery}
+                />
               </p>
 
               <div className="space-y-3">
-                {docs.troubleshooting.items.map((item) => (
+                {filteredTroubleshooting.map((item) => (
                   <div
                     key={item.code}
                     className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-[#2a2d3a] dark:bg-[#14161c]"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-md bg-rose-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-600 dark:text-rose-300">
-                        {item.code}
+                        <HighlightedText text={item.code} query={searchQuery} />
                       </span>
                       <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {item.title}
+                        <HighlightedText
+                          text={item.title}
+                          query={searchQuery}
+                        />
                       </h4>
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                       <strong className="text-slate-800 dark:text-slate-200">
                         {docs.troubleshooting.causeLabel}
                       </strong>{" "}
-                      {item.cause}
+                      <HighlightedText text={item.cause} query={searchQuery} />
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-emerald-700 dark:text-emerald-300">
                       <strong>{docs.troubleshooting.fixLabel}</strong>{" "}
-                      {item.fix}
+                      <HighlightedText text={item.fix} query={searchQuery} />
                     </p>
                   </div>
                 ))}

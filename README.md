@@ -8,13 +8,13 @@ Mở mục **[Releases](https://github.com/LuuTienPhat/discord-bulk-image-upload
 
 1. **Bản Cài đặt (`Discord-Bulk-Image-Uploader-vX.Y.Z-win-x64-Setup.exe`) — Khuyên dùng:**
    - Cài đặt 1 lần, tự tạo shortcut ngoài Desktop / Start Menu.
-   - Hỗ trợ **Auto-Update** tải vi sai (`.blockmap`) trực tiếp trong **Side Panel Cài đặt (⚙️)** với 2 chế độ: **Hỏi trước khi tải** hoặc **Tự động tải ngầm (kiểu Discord / VS Code)**.
+   - Hỗ trợ **Auto-Update** trực tiếp trong **Side Panel Cài đặt (⚙️)** với 2 chế độ: **Hỏi trước khi tải** hoặc **Tự động tải dưới nền**.
 2. **Bản Portable (`.zip`) (`Discord-Bulk-Image-Uploader-vX.Y.Z-win-x64-portable.zip`) — Không cần cài đặt:**
    - Giải nén 1 lần duy nhất ra một thư mục và chạy trực tiếp `Discord Bulk Image Uploader.exe` (không mất thời gian giải nén lại mỗi lần mở).
 
-### Cấu hình Discord Bot Token (Zero-Config)
+### Cấu hình Discord Bot Token (100% trong ứng dụng)
 - Nhấp biểu tượng **chìa khóa (🔑)** cạnh trạng thái Bot hoặc mở **Side Panel Cài đặt (⚙️)** → dán Discord Bot Token → **Xác minh & Lưu Token** (lưu cục bộ tại `%APPDATA%\Discord Bulk Image Uploader\data\bot-token.local`).
-- *(Tuỳ chọn)* Vẫn hỗ trợ đọc file `.env.local` với `DISCORD_BOT_TOKEN=...`.
+- Sau khi đã lưu, hộp thoại ẩn nút lưu để tránh bấm nhầm và hỏi xác nhận trước khi xóa token cũ.
 
 ## Tính năng chính
 
@@ -24,7 +24,8 @@ Mở mục **[Releases](https://github.com/LuuTienPhat/discord-bulk-image-upload
 - **Động cơ Upload bền bỉ:** Chế độ **Dry-Run** an toàn, tự xử lý Discord Rate Limit `429 Retry-After`, Tạm dừng / Tiếp tục / Dừng hẳn / Thử lại riêng batch lỗi, tự chuyển ảnh đã gửi sang `uploaded/`, Xem trước trực tiếp có thể thu gọn.
 - **Hành động nguồn sau upload:** Hẹn giờ `Sleep` / `Hibernate` / `Shutdown` kèm đếm ngược an toàn 60 giây có nút Hủy ngay.
 - **Nhật ký & Lịch sử chạy:** Tự reset thông số khi reload sau phiên đã xong, phân trang lịch sử chạy kèm hộp thoại **Xem log trực tiếp** phân màu và nút tải `.log`.
-- **Side Panel Tài liệu & Side Panel Cài đặt (⚙️):** Mở trượt mượt mà kèm làm mờ nền, hỗ trợ song ngữ **VI / EN** và **Dark / Light Mode**.
+- **Side Panel Tài liệu & Side Panel Cài đặt (⚙️):** Mở trượt mượt mà kèm làm mờ nền, highlight từ khóa khi tìm kiếm trong tài liệu, nút cuộn lên đầu trang, hỗ trợ song ngữ **VI / EN** (đổi cả tiêu đề cửa sổ) và **Dark / Light Mode**.
+- **Ghi nhớ đầy đủ cài đặt:** Tự động lưu toàn bộ tùy chọn (ngôn ngữ, giao diện, mật độ & số ảnh/trang, mục Cấu hình nâng cao Batch đóng/mở & 6 tham số, số dòng lịch sử/trang, tự cuộn log) vào `%APPDATA%` để giữ nguyên sau mỗi lần tắt mở app.
 
 ## Phát hành bản mới tự động qua GitHub Actions (CI/CD)
 
@@ -41,19 +42,16 @@ Mở mục **[Releases](https://github.com/LuuTienPhat/discord-bulk-image-upload
 # 1. Cài dependencies
 npm.cmd install
 
-# 2. Sao chép .env.example -> .env.local và dán DISCORD_BOT_TOKEN
-Copy-Item .env.example .env.local
-
-# 3. Chạy bản web dev trên http://127.0.0.1:3000
+# 2. Chạy bản web dev trên http://127.0.0.1:3000 (cấu hình Bot Token trong Cài đặt ⚙️ của app)
 npm.cmd run dev
 
-# 4. Kiểm thử đầy đủ
+# 3. Kiểm thử đầy đủ
 npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd test
 npm.cmd run test:e2e
 
-# 5. Đóng gói NSIS Setup.exe + Portable .zip trên Windows
+# 4. Đóng gói NSIS Setup.exe + Portable .zip trên Windows
 npm.cmd run electron:pack:win
 ```
 

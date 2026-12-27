@@ -6,6 +6,7 @@ import { BookOpen, ExternalLink, X } from "lucide-react";
 import { Locale, MESSAGES } from "@/lib/client/i18n";
 import { DOCS_CONTENT } from "@/lib/client/docs-content";
 import { DocsContentView } from "@/components/DocsContentView";
+import { BackToTopButton } from "@/components/BackToTopButton";
 
 interface DocsDrawerProps {
   locale: Locale;
@@ -22,6 +23,7 @@ export function DocsDrawer({
 }: DocsDrawerProps) {
   const t = MESSAGES[locale];
   const docs = DOCS_CONTENT[locale];
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -55,7 +57,7 @@ export function DocsDrawer({
       <aside
         data-testid="docs-drawer"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-4xl flex-col border-l border-slate-200 bg-[#f4f5f8] shadow-2xl dark:border-[#2e3240] dark:bg-[#111216]"
+        className="relative flex h-full w-full max-w-4xl flex-col border-l border-slate-200 bg-[#f4f5f8] shadow-2xl dark:border-[#2e3240] dark:bg-[#111216]"
       >
         {/* Sticky Drawer Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5 dark:border-[#2a2d3a] dark:bg-[#16181f]">
@@ -97,13 +99,25 @@ export function DocsDrawer({
         </div>
 
         {/* Scrollable Documentation Content */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div
+          ref={scrollContainerRef}
+          data-testid="docs-drawer-scroll"
+          className="flex-1 overflow-y-auto p-5"
+        >
           <DocsContentView
             locale={locale}
             mode="drawer"
             initialSection={initialSection}
           />
         </div>
+
+        {/* Back-to-Top button scoped to the Docs Drawer scroll container */}
+        <BackToTopButton
+          locale={locale}
+          thresholdPx={220}
+          scrollContainerRef={scrollContainerRef}
+          testId="docs-drawer-back-to-top"
+        />
       </aside>
     </div>
   );
